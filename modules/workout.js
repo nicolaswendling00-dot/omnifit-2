@@ -7,7 +7,7 @@ import { reorderList, rollingCounter } from '../utils/gestures.js';
 import { formatTime, workoutMuscleVolume, weeklySetsByMuscle } from '../utils/math.js';
 import { el, esc, icons, openModal, openSheet, toast, confirmModal, beep, primeAudio, fmtNum, haptic, fmtDateShort, fmtDateFull, makeChart, normalizeStr, closeAllOverlays, attachSwipeToDelete, pageHead, segBar, sparkSVG, periodRange, monthBuckets, PERIODS, periodHead, pagerAttrs, pageBars } from '../utils/ui.js';
 import { lineChartOptions, lineDataset } from '../utils/charts.js';
-import { bodyMapSVG, muscleThumbSVG, bestView } from '../utils/bodyMap.js';
+import { bodyMapSVG, muscleThumbSVG, bestView, isLegDay } from '../utils/bodyMap.js';
 import { PAGE_PROGRESS, goToPage } from '../utils/nav.js';
 
 let pageRerender = null;
@@ -376,9 +376,10 @@ export function workoutTitle(w) {
   return top.length ? top.join(' et ') : 'Séance';
 }
 
+// Une étiquette seulement quand quelque chose a bougé
 const impBadge = (imp, small = true) => {
-  if (imp == null) return '';
-  const cls = imp >= 0 ? 'green' : 'red';
+  if (!imp) return '';
+  const cls = imp > 0 ? 'green' : 'red';
   return `<span class="badge ${cls}" style="${small ? 'font-size:0.62rem;padding:2px 6px' : ''}">${signed(imp)}</span>`;
 };
 
@@ -1185,11 +1186,9 @@ export function openWorkoutDetail(w, highlightId = null) {
       { label: `${icons.plus} Ajouter aux routines`, variant: 'btn-secondary', onClick: () => { addSessionToRoutine(w); } },
       { label: `${icons.trash} Supprimer`, variant: 'btn-danger-soft', onClick: (body, closeModal) => {
         closeModal();
-        confirmModal('Supprimer la séance', `Supprimer définitivement la séance du ${fmtDateFull(w.date)} ?`, () => {
-          const undo = store.deleteWorkout(w.id);
-          toast('Séance supprimée', 'info', { label: 'Annuler', onClick: () => { undo(); if (pageRerender) pageRerender(); } });
-          if (pageRerender) pageRerender();
-        }, true);
+        const undo = store.deleteWorkout(w.id);
+        toast('Séance supprimée', 'info', { label: 'Annuler', onClick: () => { undo(); if (pageRerender) pageRerender(); } });
+        if (pageRerender) pageRerender();
         return 'keep';
       } },
     ],
@@ -1401,17 +1400,19 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
         <button class="round" id="s-playpause" aria-label="Pause">${icons.pause}</button>
         <button class="round" id="s-finish" aria-label="${session.editingId ? 'Valider les modifications' : 'Terminer la séance'}">${icons.check}</button>
       </div>
+      <div class="s-strip no-swipe"><div id="s-thumbs"></div><button id="s-add-exo" aria-label="Ajouter un exercice">${icons.plus}</button></div>
+    </div>
+    <div id="s-exos"></div>
+    <button class="btn btn-ghost btn-block" id="s-quit">${session.editingId ? 'Annuler les modifications' : 'Abandonner la séance'}</button>
+    <div class="s-foot">
       <div class="rest-topbar" id="rest-topbar">
         <span class="num rt-time">00:00</span>
         <div class="progress-bar"><div style="width:100%"></div></div>
         <button class="btn btn-ghost btn-sm" id="rt-plus">+30 s</button>
         <button class="btn btn-secondary btn-sm" id="rt-skip">Passer</button>
       </div>
-      <div class="s-strip no-swipe"><div id="s-thumbs"></div><button id="s-add-exo" aria-label="Ajouter un exercice">${icons.plus}</button></div>
+      <button class="btn btn-cream btn-block" id="s-main"></button>
     </div>
-    <div id="s-exos"></div>
-    <button class="btn btn-ghost btn-block" id="s-quit">${session.editingId ? 'Annuler les modifications' : 'Abandonner la séance'}</button>
-    <div class="s-foot"><button class="btn btn-cream btn-block" id="s-main"></button></div>
   </div>`);
   document.body.appendChild(overlay);
   document.body.classList.add('overlay-open');
@@ -1483,7 +1484,6 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
         </div>`;
       });
 
-      const top = best ? topSet(best.wx) : null;
       const muscles = def.primaryMuscles.map((m) => muscleLabel(m.m)).join(', ');
       const cur = idx === session.cur;
       return el(`<div class="exo-card${cur ? ' cur' : ''}" data-exo="${idx}">
@@ -1495,12 +1495,11 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
           <span class="exo-fig">${muscleThumbSVG(exerciseIntensity(def), 96)}</span>
           <button class="round" data-menu="${idx}" aria-label="Options">${icons.dots}</button>
         </div>
-        ${top ? `<p class="exo-last">Référence <span class="num">${top.reps} × <b>${fmtNum(top.weight)}</b> kg</span></p>` : ''}
-        ${tip ? `<button type="button" class="exo-tip" data-tip="${tip.weight}">Essaie <b>${fmtNum(tip.weight)} kg</b>, ${fmtNum(tip.from.weight)} kg × ${tip.from.reps} est acquis</button>` : ''}
         <div class="set-table">
           <div class="set-thead"><span>Série</span><span>Réf</span><span>kg</span><span>reps</span><span></span></div>
           ${rowsHtml}
         </div>
+        ${tip ? `<button type="button" class="exo-tip" data-tip="${tip.weight}">Essaie <b>${fmtNum(tip.weight)} kg</b>, ${fmtNum(tip.from.weight)} kg × ${tip.from.reps} est acquis</button>` : ''}
         <button class="btn btn-ghost btn-sm sr-add" data-add="${idx}">${icons.plus} Ajouter une série</button>
       </div>`);
   };
@@ -2446,7 +2445,7 @@ export function render(container) {
   const idx = strengthIndex();
   let why = '';
   if (hero && tip && tip.routine === hero) {
-    why = tip.days == null ? 'Jamais faite, <b>à découvrir</b>.' : `Dernière fois il y a ${plural(tip.days, 'jour')}${tip.late ? `, <b>${muscleLabel(tip.late).toLowerCase()} en retard</b>` : ''}.`;
+    why = tip.days == null ? 'Jamais faite.' : `Dernière fois il y a ${plural(tip.days, 'jour')}${tip.late ? `, <b>${muscleLabel(tip.late).toLowerCase()} en retard</b>` : ''}.`;
   }
   // Cinq semaines de séances, une colonne par jour de la semaine
   const wDates = new Set(store.userData.workouts.map((w) => w.date));
@@ -2460,11 +2459,11 @@ export function render(container) {
     <div class="wk-hero">
       ${usable.length > 1 ? `<div class="slants no-swipe" id="hero-pick">${usable.map((r) => `<button data-r="${r.id}" class="${r === hero ? 'on' : ''}" aria-pressed="${r === hero}"><span>${esc(r.name)}</span></button>`).join('')}</div>` : ''}
       <div class="wk-stage">
-        ${bodyMapSVG(load, { view: bestView(load), crop: [0, 26, 134, 138], size: 372, cls: 'wk-fig' })}
+        ${bodyMapSVG(load, { view: bestView(load), crop: [0, isLegDay(load) ? 112 : 26, 134, 138], size: 372, cls: 'wk-fig' })}
         <h2>${giantTitle(session ? session.name || 'Séance libre' : hero ? hero.name : 'Séance libre')}</h2>
       </div>
       <p class="say">${hero ? esc(muscleNames(load)) : 'Choisis tes exercices au fil de la séance.'}</p>
-      ${plan ? `<p class="wk-meta">${plural(plan.exercises, 'exercice')}, ${plural(plan.muscles, 'muscle')}, ${plural(plan.sets, 'série')}</p>` : ''}
+      ${plan ? `<p class="wk-meta">${plural(plan.exercises, 'exercice')}, ${plural(plan.sets, 'série')}</p>` : ''}
       ${why ? `<p class="say small">${why}</p>` : ''}
       <button type="button" class="btn btn-go btn-block" id="btn-start">${icons.play} ${session ? 'Reprendre la séance' : 'Démarrer la séance'}</button>
       ${hero ? '' : '<button type="button" class="btn btn-ghost btn-block" id="btn-first-routine">Créer une routine</button>'}

@@ -209,8 +209,8 @@ export function render(container) {
   const streak = goalStreak();
   const left = goal - steps;
   const say = left <= 0 ? 'Ton objectif est <b class="up">atteint</b>.'
-    : today === todayISO() ? `Encore <b>${left} pas</b>, à peu près ${Math.max(1, Math.round(left / 110))} minutes de marche.`
-      : `Il a manqué <b class="warn">${left} pas</b> ce jour là.`;
+    : today === todayISO() ? `Encore à peu près <b>${Math.max(1, Math.round(left / 110))} minutes</b> de marche.`
+      : 'Objectif <b class="warn">manqué</b> ce jour là.';
 
   container.innerHTML = '';
   container.appendChild(el(`
@@ -220,7 +220,7 @@ export function render(container) {
         ${metricHTML({ value: steps, goal, unit: 'pas' })}
       </button>
       <p class="say">${say}</p>
-      <p class="say small">${streak ? `${streak} jour${streak > 1 ? 's' : ''} de suite à l'objectif.` : 'Atteins l\'objectif pour lancer une série.'}</p>
+      ${streak > 1 ? `<p class="say small">${streak} jours de suite à l'objectif.</p>` : ''}
 
       <div class="steps-bars c-steps">
         <div class="segment" id="view-toggle">

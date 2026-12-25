@@ -85,7 +85,7 @@ assert(() => !/\bLP\b|rang/i.test(pages.home.textContent), 'Accueil : plus aucun
 
 nutrition.render(pages.nutrition);
 assert(() => pages.nutrition.querySelector('.page-head h1').textContent === 'Nutrition' && pages.nutrition.querySelectorAll('.macro-col').length === 3, 'Nutrition : en-tête, calories et trois nutriments');
-assert(() => pages.nutrition.querySelector('.kcal-total').textContent.includes('2227'), 'Nutrition : objectif total kcal (2227) affiché');
+assert(() => pages.nutrition.querySelector('.kcal-total').textContent.replace(/\s/g, '').includes('2227'), 'Nutrition : objectif total kcal (2227) affiché');
 assert(() => ['#btn-scan', '#btn-food', '#btn-recipes'].every((q) => pages.nutrition.querySelector(q).getAttribute('aria-label')), 'Nutrition : scanner, ajouter et recettes, tous nommés');
 
 workout.render(pages.workout);
@@ -1171,13 +1171,13 @@ console.log('== v6.0 : iPhone, percentile, progression, fluidite ==');
   rowsP()[0].querySelector('.sr-reps').value = '8';
   rowsP()[0].querySelector('.sr-check').click();
   let badge = ovP.querySelector('.gain, .badge');
-  assert(() => badge && badge.textContent.trim() === '0 %', `Seance : meme meilleure serie que la fois precedente = +0 % (${badge && badge.textContent})`);
+  assert(() => rowsP()[0].classList.contains('done') && !badge, `Seance : meme meilleure serie que la fois precedente, aucune etiquette (${badge && badge.textContent})`);
   // Une serie de fin plus legere ne fait pas baisser la progression
   rowsP()[1].querySelector('.sr-kg').value = '50';
   rowsP()[1].querySelector('.sr-reps').value = '8';
   rowsP()[1].querySelector('.sr-check').click();
   badge = ovP.querySelector('.gain, .badge');
-  assert(() => badge.textContent.trim() === '0 %', 'Seance : une serie de fin plus legere ne fait pas chuter le badge');
+  assert(() => rowsP()[1].classList.contains('done') && !badge, 'Seance : une serie de fin plus legere ne fait pas chuter le badge');
   ovP.querySelector('#s-quit').click();
   [...document.querySelectorAll('.modal-actions .btn')].find((b) => b.textContent.includes('Confirmer')).click();
   clearOverlays();
@@ -1259,7 +1259,7 @@ console.log('== v6.1 : anatomie detaillee et carte du corps ==');
   const quadFill = cell.querySelector('use[href="#bm-f-quads"]').getAttribute('fill');
   const chestFill = cell.querySelector('use[href="#bm-f-lowerChest"]').getAttribute('fill');
   assert(() => quadFill !== chestFill, 'Calendrier : squat -> quadriceps au plus fort');
-  assert(() => chestFill === 'url(#bm-rest)', `Calendrier : muscle non travaille non colore (${chestFill})`);
+  assert(() => chestFill === 'transparent', `Calendrier : muscle non travaille non colore (${chestFill})`);
   assert(() => !document.querySelector('.cal-day:not(.has-session) svg'), 'Calendrier : jour sans seance sans silhouette');
 
   // Detail de seance

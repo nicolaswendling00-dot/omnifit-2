@@ -65,6 +65,8 @@ export function esc(value) {
 
 // Décimale à la française : 75.9 → « 75,9 »
 export const fmtNum = (v) => String(v).replace('.', ',');
+// Entier avec espace des milliers : 10 000
+export const fmtInt = (v) => Math.round(v).toLocaleString('fr-FR');
 
 export function haptic() {
   if (navigator.vibrate) navigator.vibrate(10);
@@ -167,17 +169,17 @@ function countTo(node, from, to) {
   const t0 = performance.now();
   const step = (now) => {
     const k = Math.min(1, (now - t0) / TW_MS);
-    node.textContent = String(Math.round(from + (to - from) * easeOutCubic(k)));
+    node.textContent = fmtInt(from + (to - from) * easeOutCubic(k));
     if (k < 1 && node.isConnected) window.requestAnimationFrame(step);
   };
-  node.textContent = String(from);
+  node.textContent = fmtInt(from);
   window.requestAnimationFrame(step);
 }
 export function tweenValues(root) {
   const still = reducedMotion();
   root.querySelectorAll('[data-tw]').forEach((n) => {
     const key = n.dataset.tw;
-    const to = parseInt(n.textContent, 10);
+    const to = parseInt(n.textContent.replace(/\s/g, ''), 10);
     if (Number.isNaN(to)) return;
     const from = twPrev.get(key);
     twPrev.set(key, to);
@@ -603,12 +605,12 @@ export function gaugeBar(v, goal) {
   const p = over ? goal / v : Math.max(0, v / (goal || 1));
   return `<span class="gauge${over ? ' over' : ''}" style="--p:${(p * 100).toFixed(1)}%"><i></i><u></u></span>`;
 }
-const gap = (v, goal) => { const d = Math.round(v - goal); return `${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d)}`; };
-// Grand chiffre, jauge, objectif et écart. tw : clé d'animation (tweenValues)
+const gap = (v, goal) => { const d = Math.round(v - goal); return `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmtInt(Math.abs(d))}`; };
+// Grand chiffre, jauge, objectif et écart (à zéro, l'écart répéterait l'objectif). tw : clé d'animation (tweenValues)
 export function metricHTML({ value, goal, unit, tw = '' }) {
-  return `<b class="num m-big"${tw ? ` data-tw="${tw}"` : ''}>${Math.round(value)}</b>
+  return `<b class="num m-big"${tw ? ` data-tw="${tw}"` : ''}>${fmtInt(value)}</b>
     ${gaugeBar(value, goal)}
-    <span class="m-foot"><span>sur <b>${Math.round(goal)}</b> ${unit}</span><span><b>${gap(value, goal)}</b> ${unit}</span></span>`;
+    <span class="m-foot"><span>sur <b>${fmtInt(goal)}</b> ${unit}</span>${value > 0 ? `<span><b>${gap(value, goal)}</b> ${unit}</span>` : ''}</span>`;
 }
 export const gapText = gap;
 

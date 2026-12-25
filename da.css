@@ -185,7 +185,6 @@ input[type="text"], input[type="number"], input[type="date"], select, textarea {
 .home-fig svg { position: absolute; right: 0; top: 0; height: max(112%, 600px); width: auto; max-width: none; }
 .home-phase { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .home-phase b { display: block; font-size: 0.98rem; font-weight: 700; font-stretch: 118%; text-transform: uppercase; }
-.home-phase small { font-size: 0.82rem; font-weight: 300; color: var(--text-2); }
 /* Le bandeau court d'un bord à l'autre, derrière le bras du personnage */
 .home-band { position: relative; padding: 12px 0; }
 .home-band::before { content: ''; position: absolute; z-index: -2; inset: 0 calc(-1 * var(--space)) 0 calc(-1 * var(--space) - 69.5%); background: var(--band); }
@@ -357,8 +356,6 @@ button.band { width: calc(100% + 2 * var(--space)); max-width: none; }
 .exo-name-btn { position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .exo-big { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 1.6rem; font-weight: 800; font-stretch: 122%; line-height: 1.06; letter-spacing: -0.03em; text-transform: uppercase; }
 .exo-mus { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.86rem; font-weight: 500; color: var(--text-2); }
-.exo-last { margin-top: 16px; font-size: 1.02rem; font-weight: 300; color: var(--text-2); }
-.exo-last b { font-size: 1.35rem; font-weight: 900; color: var(--text); }
 .set-table { margin-top: 18px; }
 .set-thead span { font-size: 0.78rem; font-weight: 500; color: var(--text-2); }
 .set-row { border-radius: 0; }
@@ -438,3 +435,17 @@ body[data-page="2"] #mini-session { display: none; }
   .anim-in .gauge i, .exo-card.cur, .empty-in { animation: none; }
   .flip-inner, .nut-mini, .meal-group-body { transition: none; }
 }
+
+/* Une seule fenêtre à la fois : celle du dessous s'efface tant qu'une autre est ouverte */
+.sheet-scrim > .sheet { opacity: 1; }
+.sheet-scrim:has(~ .sheet-scrim.visible) { background: transparent; }
+.sheet-scrim:has(~ .sheet-scrim.visible) > .sheet { opacity: 0; transition: opacity 180ms ease 120ms; }
+
+/* Réglage à une seule action : toute la ligne se touche */
+.row-tap { position: relative; }
+.row-tap > button { position: static; background: none; }
+.row-tap > button::after { content: ''; position: absolute; inset: 0 -8px; border-radius: 14px; }
+.row-tap:active { opacity: 0.6; }
+
+/* Le repos s'affiche au dessus du bouton : le tableau ne bouge plus sous le doigt */
+.s-foot .rest-topbar { max-width: 640px; margin: 0 auto 10px; }

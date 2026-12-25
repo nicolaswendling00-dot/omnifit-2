@@ -1,7 +1,7 @@
 // OmniFit — PAGE 1 : Nutrition (macros couleur, fibres, modes grammes/auto/%, repas typés, recettes)
 import { store, todayISO } from '../utils/storage.js';
 import { calcKcal, fiberGoalFromKcal, metabolicInsight } from '../utils/math.js';
-import { el, esc, icons, openSheet, openModal, toast, confirmModal, fmtDateShort, haptic, normalizeStr, fmtNum, attachSwipeToDelete, tweenValues, dateBar, pageHead, metricHTML, gaugeBar, gapText, periodRange, monthBuckets, PERIODS, periodHead, pagerAttrs, pageBars } from '../utils/ui.js';
+import { el, esc, icons, openSheet, openModal, toast, confirmModal, fmtDateShort, haptic, normalizeStr, fmtNum, fmtInt, attachSwipeToDelete, tweenValues, dateBar, pageHead, metricHTML, gaugeBar, gapText, periodRange, monthBuckets, PERIODS, periodHead, pagerAttrs, pageBars } from '../utils/ui.js';
 import { startCameraStream, captureFrame, decodeBarcodeFromFile } from '../utils/barcode.js';
 import { fetchProductByBarcode } from '../utils/openfoodfacts.js';
 import { FOODS } from '../data/foods.js';
@@ -1649,20 +1649,20 @@ export function renderCoachCard(rerender) {
   const target = st.delta ? Math.round((goal + st.delta) / 10) * 10 : st.maint;
   const card = el(`<div class="coach-card coach-${st.tone}">
     <div class="phase-rows">
-      ${steps == null ? '' : row('Pas', 'c-steps', steps, `sur ${u.settings.stepsGoal || 10000}`)}
-      ${st.ins.avgIntake == null ? '' : row('Calories', 'c-kcal', st.ins.avgIntake, `sur ${goal} kcal`)}
+      ${steps == null ? '' : row('Pas', 'c-steps', fmtInt(steps), `sur ${fmtInt(u.settings.stepsGoal || 10000)}`)}
+      ${st.ins.avgIntake == null ? '' : row('Calories', 'c-kcal', fmtInt(st.ins.avgIntake), `sur ${fmtInt(goal)} kcal`)}
       ${row('Poids', st.tone === 'warn' ? 'warn' : 'up', fmtNum(ws[ws.length - 1].value), `kg, contre ${fmtNum(ws[0].value)}`)}
     </div>
     <p class="say big">${st.say}</p>
-    <p class="say small coach-msg">${st.msg}${st.ins.maintenanceEst ? ` Ta maintenance ${u.settings.calorieAuto ? 'mesurée' : 'estimée'} : <b>${st.ins.maintenanceEst} kcal</b>.` : ''}</p>
-    ${target ? `<div class="proposal"><span>Je te propose</span><b class="num c-kcal">${target}</b><small>kcal par jour, au lieu de ${goal}</small></div>
-      <button class="btn btn-cream btn-block coach-btn">Passer à ${target} kcal</button>` : ''}
+    <p class="say small coach-msg">${st.msg}${st.ins.maintenanceEst ? ` Ta maintenance ${u.settings.calorieAuto ? 'mesurée' : 'estimée'} : <b>${fmtInt(st.ins.maintenanceEst)} kcal</b>.` : ''}</p>
+    ${target ? `<div class="proposal"><span>Je te propose</span><b class="num c-kcal">${fmtInt(target)}</b><small>kcal par jour, au lieu de ${fmtInt(goal)}</small></div>
+      <button class="btn btn-cream btn-block coach-btn">Passer à ${fmtInt(target)} kcal</button>` : ''}
   </div>`);
   const btn = card.querySelector('.coach-btn');
   if (btn) btn.addEventListener('click', () => {
     if (st.delta) applyCalorieDelta(st.delta); else setCalorieGoal(st.maint);
     haptic();
-    toast(`Objectif calé sur ${macroGoals().kcalGoal} kcal`, 'success');
+    toast(`Objectif calé sur ${fmtInt(macroGoals().kcalGoal)} kcal`, 'success');
     rerender();
   });
   return card;
@@ -1702,7 +1702,7 @@ export function render(container, opts = {}) {
   container.appendChild(el(`
     <div>
       <div class="nut-mini" aria-hidden="true">
-        <b class="num c-kcal">${consumed}</b><small>/ ${mg.kcalGoal} kcal</small>
+        <b class="num c-kcal">${fmtInt(consumed)}</b><small>/ ${fmtInt(mg.kcalGoal)} kcal</small>
         ${macros.map(([, c, v]) => `<b class="num ${c}">${Math.round(v)}</b>`).join('')}
       </div>
       <section class="band c-kcal nut-day">
@@ -1711,7 +1711,7 @@ export function render(container, opts = {}) {
           ${macros.map(([n, c, v, g], i) => `<div class="macro-col ${c}">
             <span class="mc-v"><b class="num" data-tw="n-m${i}">${Math.round(v)}</b><small> / ${g} g</small></span>
             ${gaugeBar(v, g)}
-            <span class="mc-f"><span>${n}</span><b class="num">${gapText(v, g)}</b></span>
+            <span class="mc-f"><span>${n}</span>${v > 0 ? `<b class="num">${gapText(v, g)}</b>` : ''}</span>
           </div>`).join('')}
         </div>
         ${day && day.smoothed ? `<button class="smooth-note" id="btn-smooth-note">
@@ -1756,7 +1756,7 @@ export function render(container, opts = {}) {
       <button type="button" class="meal-cat-head outline-card c-kcal" data-cat="${cat}" aria-expanded="${open}">
         <span class="mh-kcal"><b class="num">${Math.round(catKcal)}</b><small>kcal</small></span>
         <span class="mh-main">
-          <span class="mh-top"><b>${cat}</b><small class="meal-count">${group.length} aliment${group.length > 1 ? 's' : ''}</small></span>
+          <span class="mh-top"><b>${cat}</b>${group.length > 3 ? `<small class="meal-count">${group.length} aliments</small>` : ''}</span>
           <span class="mix" aria-hidden="true">${g.map((v, i) => (v >= 0.5 ? `<i class="${['c-p', 'c-g', 'c-l'][i]}" style="flex:${Math.max(0.17, kc[i] / kcSum).toFixed(2)}">${Math.round(v)}</i>` : '')).join('')}</span>
           <span class="mh-foods">${esc(group.map((m) => m.baseName || m.name).join(', '))}</span>
         </span>

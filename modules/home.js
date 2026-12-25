@@ -5,7 +5,7 @@ import { el, esc, icons, openModal, openSheet, toast, haptic, makeChart, fmtDate
 import { lineChartOptions, lineDataset } from '../utils/charts.js';
 import { goToPage, PAGE_NUTRITION, PAGE_WORKOUT, PAGE_ACTIVITY, getViewDate, setViewDate, isViewingToday } from '../utils/nav.js';
 import { weeklySetsByMuscle } from '../utils/math.js';
-import { bodyMapSVG, bestView } from '../utils/bodyMap.js';
+import { bodyMapSVG, bestView, isLegDay } from '../utils/bodyMap.js';
 import { exerciseLookup, openStartSessionSheet, openWorkoutDetail, recordsBetween, suggestRoutine, routinePlan, workoutTitle, workoutIntensity } from './workout.js';
 import { macroGoalsFor, coachState, renderCoachCard, openAddFood } from './nutrition.js';
 import { openSettings } from './settings.js';
@@ -307,7 +307,7 @@ function sessionCard(today, rerender) {
   const view = bestView(load);
   const b = el(`<button type="button" class="home-session${done ? ' done' : ''}" id="home-session">
     <span class="hs-t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>
-    <span class="hs-fig">${bodyMapSVG(load, { view, crop: [14, 46, 106, 62], size: 84 })}${done ? '<i class="stamp">Fait</i>' : ''}</span>
+    <span class="hs-fig">${bodyMapSVG(load, { view, crop: [14, isLegDay(load) ? 140 : 46, 106, 62], size: 84 })}${done ? '<i class="stamp">Fait</i>' : ''}</span>
   </button>`);
   b.addEventListener('click', () => {
     if (done) openWorkoutDetail(done);
@@ -350,9 +350,9 @@ export function render(container) {
     </header>
     <div class="home-stage">
       <div class="home-fig">${bodyMapSVG({}, { view: 'f', shorts: true, size: 620 })}</div>
-      <button type="button" class="home-phase" id="home-phase"><b>${phase.t}</b><small>sur 14 jours</small></button>
+      <button type="button" class="home-phase" id="home-phase"><b>${phase.t}</b></button>
       <div class="home-band">
-        <button type="button" class="say" id="home-coach">${coach ? coach.say : `Encore <b>${Math.max(1, 5 - coachDays())} jour${5 - coachDays() > 1 ? 's' : ''}</b> de pesée et je te dis où tu vas.`}</button>
+        <button type="button" class="say" id="home-coach">${coach ? coach.say : `Encore <b>${Math.max(1, 5 - coachDays())} jour${5 - coachDays() > 1 ? 's' : ''}</b> de pesée pour lire ta tendance.`}</button>
         <button type="button" class="home-weight" id="home-weight" aria-label="Poids, voir la courbe">
           ${showFrom ? `<span class="num w-from">${fmtNum(first.value)}</span><span class="w-arrow">→</span>` : ''}<b class="num w-now ${coach ? { good: 'up', warn: 'warn', neutral: '' }[coach.tone] : ''}">${fmtNum(now)}</b><small>kg</small>${icons.chevron}
         </button>

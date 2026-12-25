@@ -58,10 +58,9 @@ export function groupStats(win = days) {
 }
 
 function muscleCard(g) {
-  const label = WINDOWS.find(([d]) => d === days)[1];
   const card = el(`<div class="mus-card">
     <button type="button" class="mc-head"><b>${g.name}</b>${icons.chevron}</button>
-    <div class="mc-line">${g.priority ? '<span class="tag-hot">Priorité</span>' : `<span class="mc-vol">${Math.round(g.ratio * 100)} % du volume visé</span>`}<span class="mc-win">${label}</span></div>
+    <div class="mc-line">${g.priority ? '<span class="tag-hot">Priorité</span>' : `<span class="mc-vol">${Math.round(g.ratio * 100)} % du volume visé</span>`}</div>
     <div class="mc-nums"><span><b class="num hot">${fmtNum(Math.round(g.sets))}</b> séries / sem.</span>
       <span>${g.pct == null ? '<b class="num">à suivre</b>' : `<b class="num">${signed(g.pct)}</b> de charge`}</span></div>
     ${segBar(Math.min(g.done, g.goal), g.goal)}
@@ -94,7 +93,7 @@ export function render(container) {
   });
 
   if (!groups.length) {
-    const none = store.userData.workouts.length ? 'Aucune séance sur cette période.' : 'Ta progression s\'écrit séance après séance.';
+    const none = store.userData.workouts.length ? 'Aucune séance sur cette période.' : 'Fais une première séance pour voir ta progression.';
     root.appendChild(el(`<div class="pr-empty">${bodyMapSVG({}, { view: 'f', shorts: true, crop: [0, 0, 134, 190], size: 330 })}<p class="say big">${none}</p><button type="button" class="btn btn-go btn-block">Ouvrir la musculation</button></div>`));
     root.querySelector('.pr-empty .btn').addEventListener('click', () => goToPage(PAGE_WORKOUT));
     return;
@@ -104,7 +103,7 @@ export function render(container) {
   root.appendChild(el(`<section class="band pr-global">
     ${idx ? `<b class="num pr-big ${trendCls(idx.pct)}">${signed(idx.pct)}</b>
       <p class="say">${idx.pct > 0 ? `Tu es <b class="up">plus fort</b> sur ${idx.up} exercice${idx.up > 1 ? 's' : ''} sur ${idx.n}.` : idx.pct < 0 ? `Tu as progressé sur ${idx.up} exercice${idx.up > 1 ? 's' : ''} sur ${idx.n}, <b class="warn">le reste recule</b>.` : 'Ta force est <b>stable</b>.'}</p>
-      <div class="pr-curve">${sparkSVG(idx.series)}</div>` : '<p class="say">Refais un même exercice <b>une deuxième fois</b> et ta courbe commence.</p>'}
+      <div class="pr-curve">${sparkSVG(idx.series)}</div>` : '<p class="say">Il faut <b>deux séances</b> du même exercice pour mesurer ta progression.</p>'}
   </section>`));
 
   // Par muscle

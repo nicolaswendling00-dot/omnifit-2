@@ -4,7 +4,7 @@ import { harrisBenedict } from '../utils/math.js';
 import { el, esc, icons, openModal, openSheet, toast, confirmModal, fmtNum, fmtDateFull } from '../utils/ui.js';
 import { backfillNutritionGoals, freezePastGoals } from './nutrition.js';
 
-const VERSION = '1.0';
+const VERSION = '1.1';
 
 // 120 → « 2 min », 105 → « 1 min 45 »
 const fmtRest = (s) => `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60}` : ''}`;
@@ -111,13 +111,13 @@ export function render(container) {
   const rerender = () => render(container);
   const u = store.userData;
   const s = u.settings;
-  const sizeKB = (store.getStorageSize() / 1024).toFixed(1);
+  const sizeKB = (store.getStorageSize() / 1024).toFixed(0);
 
   container.innerHTML = '';
   const root = el(`<div>
     <!-- 1. PROFIL -->
     <div class="card settings-section">
-      <div class="card-row">
+      <div class="card-row row-tap">
         <div style="display:flex;align-items:center;gap:12px">
           <div>
             <h3 style="margin:0">${u.profile.name ? esc(u.profile.name) : 'Profil'}</h3>
@@ -140,7 +140,7 @@ export function render(container) {
     <!-- 4. ACTIVITÉ -->
     <div class="card settings-section">
       <h3>Activité</h3>
-      <div class="settings-row">
+      <div class="settings-row row-tap">
         <span class="row-label">Pas depuis Santé</span>
         <button class="btn btn-secondary btn-sm" id="btn-health-sync" aria-label="Récupérer les pas">${icons.steps}</button>
       </div>
@@ -164,11 +164,11 @@ export function render(container) {
     <div class="card settings-section">
       <h3>Données</h3>
       <div class="settings-row"><span class="row-label">Place utilisée</span><span class="num">${fmtNum(sizeKB)} Ko</span></div>
-      <div class="settings-row">
+      <div class="settings-row row-tap">
         <div><div class="row-label">Exporter mes données</div><div class="row-sub">${s.lastExport ? `Dernier : ${fmtDateFull(s.lastExport)}` : 'Aucun export pour le moment'}</div></div>
         <button class="btn btn-secondary btn-sm" id="btn-export" aria-label="Exporter">${icons.download}</button>
       </div>
-      <div class="settings-row">
+      <div class="settings-row row-tap">
         <span class="row-label">Importer des données</span>
         <button class="btn btn-secondary btn-sm" id="btn-import" aria-label="Importer">${icons.upload}</button>
         <input type="file" id="import-file" accept="application/json" style="display:none">
@@ -223,12 +223,10 @@ export function render(container) {
 
   root.querySelector('#btn-clear-history').addEventListener('click', () => openClearHistoryModal(rerender));
   root.querySelector('#btn-reset').addEventListener('click', () => {
-    confirmModal('Tout supprimer', 'Toutes les données seront perdues.', () => {
-      confirmModal('Dernière confirmation', 'Vraiment tout supprimer ?', () => {
-        store.resetAll();
-        applyTheme();
-        rerender();
-      }, true);
+    confirmModal('Tout supprimer', 'Séances, repas, pesées, pas et réglages seront effacés pour de bon. Exporte tes données avant si tu veux les garder.', () => {
+      store.resetAll();
+      applyTheme();
+      rerender();
     }, true);
   });
 }

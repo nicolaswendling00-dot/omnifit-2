@@ -84,12 +84,12 @@
   --safe-t: env(safe-area-inset-top, 0px);
 
   /* Corps dessiné (utils/bodyMap.js) */
-  --body-hi: #C9C6C0;
-  --body-lo: #8E8B86;
+  --body-shade: rgba(18, 16, 15, 0.36);
+  --body-hi: #DEDBD6;
+  --body-lo: #B3AFA9;
   --body-line: #141312;
   --body-hair: #55524E;
   --body-cloth: #5A5855;
-  --body-cloth-lo: #3E3C3A;
 }
 
 /* Palette claire : même encre, papier crème */
@@ -134,12 +134,12 @@ body.palette-light {
   --header-bg: #F7F4EE;
   --scrim: rgba(12, 12, 11, 0.4);
   --shadow-2: 0 18px 40px rgba(12, 12, 11, 0.2);
-  --body-hi: #EDEAE4;
-  --body-lo: #BDB9B2;
+  --body-shade: rgba(52, 46, 42, 0.26);
+  --body-hi: #FBF9F6;
+  --body-lo: #DFDBD5;
   --body-line: #2A2826;
   --body-hair: #8A8680;
   --body-cloth: #A19D97;
-  --body-cloth-lo: #7F7B75;
 }
 
 /* --- Palette claire --- */
@@ -426,8 +426,7 @@ body > .picker-overlay {
 .hist-add svg { width: 18px; height: 18px; }
 .hist-item.just-added { animation: addPulse 450ms var(--ease-std); }
 @keyframes addPulse { 0% { background: rgba(var(--accent-rgb), 0.28); } 100% { background: var(--surface-2); } }
-.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); min-height: 52px; }
-.settings-row:last-child { border-bottom: none; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; min-height: 52px; }
 .settings-row .row-label { font-size: 0.9rem; font-weight: 600; }
 .settings-row .row-sub, .row-sub { color: var(--text-2); font-size: 0.72rem; margin-top: 2px; }
 /* Lignes glissables : la poubelle est dessous, le contenu la recouvre.
@@ -843,6 +842,7 @@ button.wd-exo { display: block; width: 100%; text-align: left; border: none; col
 /* Carte du corps en grand (détail de séance, volume hebdo) */
 .bm-card { display: flex; flex-direction: column; align-items: center; gap: 8px; background: var(--surface-2); border-radius: 18px; padding: 14px 10px; margin-bottom: 12px; }
 .body-map { display: block; max-width: 100%; height: auto; }
+.bm-nohit { pointer-events: none; }
 .bm-legend { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; font-weight: 600; color: var(--text-3); }
 .bm-legend i { width: 90px; height: 6px; border-radius: 4px; background: linear-gradient(90deg, var(--go-a), var(--go-b)); }
 /* En-têtes de zone (Épaules, Dos…) dans les listes de muscles */
