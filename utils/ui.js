@@ -132,7 +132,7 @@ function releaseOverlayLock() {
 // contenu, boutons d'action) ; les actions forment une barre fixe en bas du
 // panneau, toujours accessible même quand le contenu défile.
 export function openModal({ title, content, actions = [], onClose = null, headerAction = null }) {
-  const sh = openSheet({ title, content, onClose, headerAction, variant: 'modal' });
+  const sh = openSheet({ title, content, onClose, headerAction, variant: 'modal', done: !actions.length });
   if (actions.length) {
     const bar = el('<div class="modal-actions"></div>');
     for (const a of actions) {
@@ -209,7 +209,7 @@ function atTop(s) {
   return s.scrollTop <= 0;
 }
 
-export function openSheet({ title, content, onClose = null, headerAction = null, variant = '' }) {
+export function openSheet({ title, content, onClose = null, headerAction = null, variant = '', done = true }) {
   document.body.classList.add('overlay-open');
   const t = esc(title); // texte brut chez tous les appelants (cf. openModal)
   const scrim = el(`
@@ -218,7 +218,8 @@ export function openSheet({ title, content, onClose = null, headerAction = null,
         <div class="sheet-handle"></div>
         <div class="sheet-header">
           <h3>${t}</h3>
-          ${headerAction ? `<button class="icon-btn sheet-action" aria-label="${esc(headerAction.label || 'Action')}">${headerAction.icon}</button>` : ''}
+          ${headerAction ? `<button class="icon-btn sheet-action" aria-label="${esc(headerAction.label || 'Action')}">${headerAction.icon}</button>`
+    : done ? `<button type="button" class="round sheet-done" aria-label="Fermer">${icons.check}</button>` : ''}
         </div>
         <div class="sheet-body"></div>
       </div>
@@ -228,6 +229,9 @@ export function openSheet({ title, content, onClose = null, headerAction = null,
   else body.appendChild(content);
 
   const sheet = scrim.querySelector('.sheet');
+  // Un formulaire a son propre bouton : une coche qui ferme sans enregistrer tromperait
+  const doneBtn = scrim.querySelector('.sheet-done');
+  if (doneBtn && body.querySelector('input[type="number"], textarea')) doneBtn.remove();
   // Contenu qui change de taille (mode d'un réglage, section qui apparaît) :
   // la hauteur du panneau suit en gelée (ressort qui rebondit) au lieu de sauter.
   if (window.ResizeObserver) {
@@ -257,7 +261,7 @@ export function openSheet({ title, content, onClose = null, headerAction = null,
   // Le titre peut changer sans rouvrir le panneau (renommage d'un exercice
   // depuis la fiche restée ouverte).
   const setTitle = (txt) => { sheet.querySelector('.sheet-header h3').textContent = txt; };
-  scrim.addEventListener('click', (e) => { if (e.target === scrim) close(); });
+  scrim.addEventListener('click', (e) => { if (e.target === scrim || e.target.closest('.sheet-done')) close(); });
 
   if (headerAction) {
     sheet.querySelector('.sheet-action').addEventListener('click', () => headerAction.onClick({ close }));

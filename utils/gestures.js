@@ -101,6 +101,7 @@ const SPRING_UI = { duration: 0.3, bounce: 0 };
 // le code des pages ne change pas, il continue de poser la classe `active`.
 // Barre de navigation (nav = true) : la pastille se place sous l'onglet actif, sans copie de texte ni saisie au doigt (le glissement entre
 // onglets appartient déjà au carrousel).
+const CUT = 5; // demi largeur de la coupe oblique, la même que dans da.css
 const lastIndex = new Map(); // id du segment -> { i, t } pour enchaîner après un re-rendu
 
 function rubberSegment(seg, nav = false) {
@@ -121,7 +122,13 @@ function rubberSegment(seg, nav = false) {
   let W = 0; let H = 0;
   const paint = () => {
     thumb.style.width = `${W}px`;
-    thumb.style.clipPath = `inset(${T.x}px ${Math.max(0, W - R.x)}px ${Math.max(0, H - B.x)}px ${Math.max(0, L.x)}px round ${nav ? 26 : 12}px)`;
+    if (nav) {
+      thumb.style.clipPath = `inset(${T.x}px ${Math.max(0, W - R.x)}px ${Math.max(0, H - B.x)}px ${Math.max(0, L.x)}px round 26px)`;
+      return;
+    }
+    // Parallélogramme : les côtés penchent, sauf contre les bords de la bande
+    const a = clamp(L.x, 0, CUT); const b = clamp(W - R.x, 0, CUT);
+    thumb.style.clipPath = `polygon(${L.x + a}px ${T.x}px, ${R.x + b}px ${T.x}px, ${R.x - b}px ${B.x}px, ${L.x - a}px ${B.x}px)`;
   };
   const L = channel(paint); const R = channel(paint); const T = channel(paint); const B = channel(paint);
 

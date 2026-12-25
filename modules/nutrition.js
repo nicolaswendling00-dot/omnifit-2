@@ -197,6 +197,25 @@ function findRecipe(id) {
 
 // Génère le texte coloré des macros : P cyan, G bleu, L violet, F gris.
 // `opts.round` arrondit à 1 décimale. Les fibres n'apparaissent que si > 0.
+// Protéines, glucides, lipides en barre à coupes obliques, à la part de calories
+function mixHTML(prot, carbs, fat) {
+  const g = [prot || 0, carbs || 0, fat || 0];
+  const kc = [g[0] * 4, g[1] * 4, g[2] * 9]; const sum = kc[0] + kc[1] + kc[2] || 1;
+  return `<span class="mix" aria-hidden="true">${g.map((v, i) => (v >= 0.5 ? `<i class="${['c-p', 'c-g', 'c-l'][i]}" style="flex:${Math.max(0.17, kc[i] / sum).toFixed(2)}">${Math.round(v)}</i>` : '')).join('')}</span>`;
+}
+
+// Ligne à ajouter (aliment, repas, recette) : liseré de la macro dominante,
+// calories en grand, barre des macros, bouton +.
+function addRow({ name, sub, prot, carbs, fat, cls = '' }) {
+  const p = prot || 0; const g = carbs || 0; const l = fat || 0;
+  const top = l * 9 >= p * 4 && l * 9 >= g * 4 ? 'c-l' : p >= g ? 'c-p' : 'c-g';
+  return el(`<button type="button" class="hist-item ${top} ${cls}">
+    <span class="hist-info"><span class="hist-name">${esc(name)}</span>${sub ? `<span class="hist-sub">${esc(sub)}</span>` : ''}</span>
+    <span class="hist-r"><span class="hist-k"><b class="num">${calcKcal(p, g, l)}</b> kcal</span>${mixHTML(p, g, l)}<span class="sr-only">${Math.round(p)} g de protéines, ${Math.round(g)} g de glucides, ${Math.round(l)} g de lipides</span></span>
+    <span class="hist-add">${icons.plus}</span>
+  </button>`);
+}
+
 function macroLine(prot, carbs, fat, fiber, opts = {}) {
   const r = opts.round ? (v) => fmtNum(Math.round((v || 0) * 10) / 10) : (v) => fmtNum(v || 0);
   let s = `<span class="mac-p">P ${r(prot)}</span>&ensp;<span class="mac-g">G ${r(carbs)}</span>&ensp;<span class="mac-l">L ${r(fat)}</span>`;
@@ -812,7 +831,7 @@ function openRecipesSheet(rerender) {
     const form = el(`<div>
       <button class="btn btn-primary btn-block" id="r-new" style="margin-bottom:14px">${icons.plus} Créer une recette</button>
       <div id="r-list">${recipes.length ? '' : '<div class="empty-state">Aucune recette.<br>Crée-en une avec le bouton ci-dessus.</div>'}</div>
-      <label class="field" style="margin-top:14px"><span>Lien reçu</span><input id="r-link" type="url" placeholder="Colle ici le lien d'une recette" autocomplete="off"></label>
+      <label class="field" style="margin-top:14px"><span>Lien reçu</span><input id="r-link" type="text" inputmode="url" placeholder="Colle ici le lien d'une recette" autocomplete="off"></label>
     </div>`);
     const sheet = openSheet({ title: 'Mes recettes', content: form });
     const list = form.querySelector('#r-list');
@@ -1290,22 +1309,23 @@ function openFoodSearchSheet(rerender, opts = {}) {
     ${includeRecipes ? '<button data-tab="recipes">Recettes</button>' : ''}`;
 
   const form = el(`<div>
-    <div class="fs-searchbar">
-      <input id="fs-search" type="text" placeholder="Rechercher" autocomplete="off" class="field-input-solo">
-      <button class="fs-quick" id="fs-quick" aria-label="Ajout rapide" title="Ajout rapide">${icons.flame}</button>
-    </div>
-    ${onPick ? '' : `<div class="segment segment-meals" id="fs-meal" style="margin-top:10px">
-      ${MEAL_TYPES.map((t) => `<button data-v="${t}" class="${t === cat ? 'active' : ''}">${t}</button>`).join('')}
-    </div>`}
-    <div class="segment fs-tabs-eq" id="fs-tabs" style="margin:10px 0 12px">${tabsHtml}</div>
-    <div class="segment fs-tabs-eq fs-rsrc" id="fs-rsrc" style="display:none;margin:-4px 0 12px">
+    <div class="segment" id="fs-tabs">${tabsHtml}</div>
+    <div class="segment fs-rsrc" id="fs-rsrc" style="display:none">
       <button data-src="mine" class="active">Mes recettes</button>
       <button data-src="preset">Préenregistrées</button>
     </div>
+    <input id="fs-search" type="text" placeholder="Rechercher" aria-label="Rechercher un aliment" autocomplete="off" class="field-input-solo">
     <div id="fs-list" class="fs-list-fixed"></div>
+    <div class="fs-float">
+      <button type="button" class="round" id="fs-scan" aria-label="Scanner un code barres">${icons.barcode}</button>
+      <button type="button" class="round" id="fs-quick" aria-label="Ajout rapide">${icons.flame}</button>
+    </div>
   </div>`);
   const sheet = openSheet({ title: onPick ? 'Ajouter un aliment' : 'Aliments', content: form });
   const list = form.querySelector('#fs-list');
+  // Le titre est le repas visé : le toucher ouvre le choix du système
+  const h3 = form.closest('.sheet').querySelector('.sheet-header h3');
+  if (!onPick) h3.innerHTML = `<label class="title-pick"><span>${cat}</span>${icons.chevronDown}<select id="fs-meal" aria-label="Repas">${MEAL_TYPES.map((t) => `<option${t === cat ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
 
   // Retour visuel léger sans fermer le menu (pour enchaîner les ajouts).
   const flashAdded = (elm) => {
@@ -1347,14 +1367,8 @@ function openFoodSearchSheet(rerender, opts = {}) {
 
   // `handler` : fonction (food, itemEl) à appeler au clic. Par défaut = pick (éditeur).
   const rowFood = (name, per100, weight, meta, handler) => {
-    const kcal100 = calcKcal(per100.prot || 0, per100.carbs || 0, per100.fat || 0);
-    const item = el(`<button class="hist-item">
-      <div class="hist-info">
-        <div class="hist-name">${esc(name)}</div>
-        <div class="meal-macros">100 g : ${kcal100} kcal&ensp;${macroLine(per100.prot, per100.carbs, per100.fat, per100.fiber, { round: true })}${meta || ''}</div>
-      </div>
-      <span class="hist-add">${icons.plus}</span>
-    </button>`);
+    const w = (weight || 100) / 100;
+    const item = addRow({ name, sub: meta || '100 g', prot: (per100.prot || 0) * w, carbs: (per100.carbs || 0) * w, fat: (per100.fat || 0) * w });
     const fn = handler || pick;
     item.addEventListener('click', () => fn({ name, per100, weight: weight || 100 }, item));
     return item;
@@ -1364,13 +1378,8 @@ function openFoodSearchSheet(rerender, opts = {}) {
   const drawCombos = () => {
     for (const c of mealCombos(selectedDate, cat)) {
       const names = c.meals.map((m) => m.baseName || m.name).join(', ');
-      const item = el(`<button class="hist-item fs-combo">
-        <div class="hist-info">
-          <div class="hist-name">${c.title}, ${Math.round(c.meals.reduce((a, m) => a + m.kcal, 0))} kcal</div>
-          <div class="hist-sub">${esc(names)}</div>
-        </div>
-        <span class="hist-add">${icons.plus}</span>
-      </button>`);
+      const sum = (k) => c.meals.reduce((a, m) => a + (m[k] || 0), 0);
+      const item = addRow({ name: c.title, sub: names, prot: sum('prot'), carbs: sum('carbs'), fat: sum('fat'), cls: 'fs-combo' });
       item.addEventListener('click', () => {
         const goalMetBefore = nutritionGoalMet(selectedDate);
         const undo = store.addMeals(selectedDate, c.meals.map(({ id, ...m }) => m));
@@ -1395,7 +1404,7 @@ function openFoodSearchSheet(rerender, opts = {}) {
       const p100 = e.per100 || { prot: e.prot, carbs: e.carbs, fat: e.fat, fiber: e.fiber };
       const name = e.baseName || e.name || 'Aliment';
       const weight = e.weight || 100;
-      list.appendChild(rowFood(name, p100, weight, `&ensp;dernier ${weight} g`, addDirect));
+      list.appendChild(rowFood(name, p100, weight, `${weight} g, comme la dernière fois`, addDirect));
     }
   };
 
@@ -1434,14 +1443,7 @@ function openFoodSearchSheet(rerender, opts = {}) {
   // Ligne de recette. `sub` = texte secondaire sous les macros (description
   // pour les préenregistrées). `handler(recipe, itemEl)` = action au clic.
   const rowRecipe = (r, sub, handler) => {
-    const item = el(`<button class="hist-item">
-      <div class="hist-info">
-        <div class="hist-name">${esc(r.name)}</div>
-        <div class="meal-macros">${calcKcal(r.prot, r.carbs, r.fat)} kcal&ensp;${macroLine(r.prot, r.carbs, r.fat, r.fiber)}</div>
-        ${sub ? `<div class="hist-sub">${esc(sub)}</div>` : ''}
-      </div>
-      <span class="hist-add">${icons.plus}</span>
-    </button>`);
+    const item = addRow({ name: r.name, sub, prot: r.prot, carbs: r.carbs, fat: r.fat });
     item.addEventListener('click', () => handler(r, item));
     return item;
   };
@@ -1520,7 +1522,7 @@ function openFoodSearchSheet(rerender, opts = {}) {
         e.baseName || e.name || 'Aliment',
         e.per100 || { prot: e.prot, carbs: e.carbs, fat: e.fat, fiber: e.fiber },
         e.weight || 100,
-        `&ensp;dernier ${e.weight || 100} g`,
+        `${e.weight || 100} g, comme la dernière fois`,
         addDirect,
       ));
     section('Historique', hist);
@@ -1584,16 +1586,20 @@ function openFoodSearchSheet(rerender, opts = {}) {
     haptic();
   });
   // Sélecteur de repas (mode repas uniquement) : choisit le repas ciblé.
-  const mealSeg = form.querySelector('#fs-meal');
-  if (mealSeg) {
-    mealSeg.addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      cat = b.dataset.v;
-      mealSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+  const mealSel = h3.querySelector('#fs-meal');
+  if (mealSel) {
+    mealSel.addEventListener('change', () => {
+      cat = mealSel.value;
+      h3.querySelector('span').textContent = cat;
       if (tab === 'history') draw(); // les ajouts groupés dépendent du repas choisi
       haptic();
     });
   }
+  form.querySelector('#fs-scan').addEventListener('click', () => {
+    if (onPick) { openBarcodeSheet(() => {}, { onPick }); return; }
+    rememberMealType(cat);
+    openBarcodeSheet(rerender);
+  });
   form.querySelector('#fs-quick').addEventListener('click', () => {
     // Ajout rapide : ouvre l'éditeur (la sheet loupe reste dessous, on n'enchaîne pas ici).
     if (onPick) openAddMealSheet(rerender, { onPick });
@@ -1837,13 +1843,12 @@ export function render(container, opts = {}) {
     // Une carte par repas : ses calories, la part de chaque macro (en grammes) et
     // les aliments. La toucher déplie le détail.
     const g = ['prot', 'carbs', 'fat'].map((k) => group.reduce((a, m) => a + (m[k] || 0), 0));
-    const kc = [g[0] * 4, g[1] * 4, g[2] * 9]; const kcSum = kc[0] + kc[1] + kc[2] || 1;
     const groupEl = el(`<div class="meal-group${open ? '' : ' collapsed'}">
       <button type="button" class="meal-cat-head outline-card c-kcal" data-cat="${cat}" aria-expanded="${open}">
         <span class="mh-kcal"><b class="num">${Math.round(catKcal)}</b><small>kcal</small></span>
         <span class="mh-main">
           <span class="mh-top"><b>${cat}</b>${group.length > 3 ? `<small class="meal-count">${group.length} aliments</small>` : ''}</span>
-          <span class="mix" aria-hidden="true">${g.map((v, i) => (v >= 0.5 ? `<i class="${['c-p', 'c-g', 'c-l'][i]}" style="flex:${Math.max(0.17, kc[i] / kcSum).toFixed(2)}">${Math.round(v)}</i>` : '')).join('')}</span>
+          ${mixHTML(...g)}
           <span class="mh-foods">${esc(group.map((m) => m.baseName || m.name).join(', '))}</span>
         </span>
       </button>

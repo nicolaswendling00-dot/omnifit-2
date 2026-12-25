@@ -936,7 +936,6 @@ body:not(.palette-light) .modal-actions { background: transparent; }
 .per-label { font-size: 0.8rem; font-weight: 600; color: var(--text-2); }
 .period-head .icon-btn:disabled { opacity: 0.25; }
 .sb-zone { touch-action: pan-y; }
-#view-toggle { width: 100%; }
 /* Volume par muscle : une jauge par muscle jusqu'à son objectif */
 .vol-reached { text-align: center; font-size: 0.86rem; font-weight: 600; color: var(--text-2); margin: 4px 0 14px; }
 .vol-reached b { color: var(--text); font-size: 1.2rem; }

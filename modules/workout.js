@@ -2326,7 +2326,7 @@ export function openExerciseBrowser() {
     <div class="picker-topbar">
       <input id="xb-search" type="text" placeholder="Rechercher un exercice" autocomplete="off">
     </div>
-    <div class="segment" id="xb-sort" style="margin:0 0 8px">
+    <div class="segment" id="xb-sort">
       <button data-s="alpha" class="active">A → Z</button>
       <button data-s="gain">Par progrès</button>
     </div>

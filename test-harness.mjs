@@ -591,7 +591,8 @@ assert(() => histSheet.querySelector('#fs-tabs button.active').dataset.tab === '
 const histItem = [...histSheet.querySelectorAll('.hist-item')].find((it) => it.textContent.includes('Boulgour'));
 assert(() => histItem && histItem.textContent.includes('250 g'), 'Historique : quantité précédente affichée');
 // Sélectionner un repas puis cliquer : ajout DIRECT sans éditeur
-histSheet.querySelector('#fs-meal button[data-v="Snack"]').click();
+histSheet.querySelector('#fs-meal').value = 'Snack'; fire(histSheet.querySelector('#fs-meal'), 'change');
+assert(() => /Snack/.test(histSheet.querySelector('.title-pick span').textContent) && histSheet.querySelector('.sheet-done') && histSheet.querySelector('.hist-item .mix i'), 'Loupe : le repas est dans le titre, coche, barre des macros');
 const beforeHist = (store.userData.nutrition.byDate[todayISO()] || { meals: [] }).meals.length;
 histItem.click();
 const afterHist = store.userData.nutrition.byDate[todayISO()].meals.length;
