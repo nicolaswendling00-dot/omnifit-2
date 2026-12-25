@@ -5,7 +5,7 @@ import { harrisBenedict } from '../utils/math.js';
 import { el, esc, icons, openModal, openSheet, toast, confirmModal, fmtNum, fmtDateFull } from '../utils/ui.js';
 import { backfillNutritionGoals, freezePastGoals } from './nutrition.js';
 
-const VERSION = '2.0';
+const VERSION = '2.1';
 
 // 120 → « 2 min », 105 → « 1 min 45 »
 const fmtRest = (s) => `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60}` : ''}`;
@@ -282,7 +282,7 @@ function openHealthSyncModal() {
 
   const content = el(`<div>
     <div class="muted" style="font-size:0.82rem;line-height:1.5;margin-bottom:14px">
-      iOS n'autorise pas une app web à lire l'app Santé directement. On passe par un <b>raccourci iOS</b> qui lit tes pas des <b>7 derniers jours</b> et les transmet à OmniFit. Lancé une fois, il remplit la semaine ; via une automatisation quotidienne, il garde tout à jour.
+      iOS n'autorise pas une app web à lire l'app Santé directement. On passe par un <b>raccourci iOS</b> qui lit tes pas des <b>7 derniers jours</b> et les transmet à l'appli. Lancé une fois, il remplit la semaine ; via une automatisation quotidienne, il garde tout à jour.
     </div>
 
     <div class="hs-method">

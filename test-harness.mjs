@@ -62,7 +62,7 @@ const pages = {
   home: document.getElementById('page-home'),
   nutrition: document.getElementById('page-nutrition'),
   workout: document.getElementById('page-workout'),
-  activity: document.getElementById('page-activity'),
+  activity: document.body.appendChild(document.createElement('div')), // contenu du panneau Pas
   settings: document.body.appendChild(document.createElement('div')),
 };
 
@@ -92,12 +92,12 @@ workout.render(pages.workout);
 assert(() => ['#btn-new-session', '#btn-routines', '#btn-exo-browser', '#btn-volume', '#btn-progress', '#btn-history'].every((q) => pages.workout.querySelector(q)), 'Workout : séance, routines, exercices, volume, progression, historique');
 
 activity.render(pages.activity);
-assert(() => pages.activity.querySelector('.steps-hero') && pages.activity.querySelector('.sb-plot'), 'Activité : hero + histogramme');
+assert(() => !document.getElementById('page-activity') && document.querySelectorAll('.nav-btn').length === 4, 'Pas : plus de page ni d onglet');
+{ pages.home.querySelector('#home-steps').click(); assert(() => document.querySelector('.sheet .sb-plot'), 'Pas : l accueil ouvre les statistiques'); document.querySelectorAll('.scrim').forEach((x) => x.remove()); }
 assert(() => visBars(pages.activity.querySelector('.sb-plot')) === 7, 'Activité : 7 jours par défaut');
 assert(() => pages.activity.querySelectorAll('.sb-plot .sb-col').length === 14, 'Activité : la semaine précédente est déjà dessinée, prête à défiler');
 assert(() => !pages.activity.querySelector('.per-prev') && !pages.activity.querySelector('.per-next'), 'Graphiques : plus de flèches de période');
 assert(() => !pages.activity.querySelector('#steps-list') && !pages.activity.querySelector('.grid-2'), 'Activité : plus de liste 14 jours ni de grille de stats (v6.8)');
-assert(() => pages.activity.querySelector('#btn-import-steps'), 'Activité : bouton Importer les pas (Santé)');
 assert(() => !pages.activity.querySelector('.mono'), 'Activité : plus de .mono');
 
 settings.render(pages.settings);
@@ -117,7 +117,7 @@ assert(() => mgGrams.kcalGoal === 2227, `macroGoals grammes = calcKcal(120,250,8
 assert(() => mathmod.fiberGoalFromKcal(2000) === 30, 'Objectif fibres : 15 g / 1000 kcal (2000 → 30)');
 
 console.log('== Log activité : champs empilés ==');
-pages.activity.querySelector('#btn-add-steps').click();
+pages.home.querySelector('#home-add-steps').click();
 assert(() => document.querySelector('.modal .field-stack') && !document.querySelector('.modal .field-row'), 'Log pas : champs empilés (fin superposition)');
 clearOverlays();
 
@@ -144,13 +144,14 @@ store.removeMeal(todayISO(), mealId);
 
 store.addStepsLog(todayISO(), 12500);
 activity.render(pages.activity);
-assert(() => pages.activity.querySelector('.steps-hero').textContent.includes('12'), 'Pas affichés dans le hero');
+home.render(pages.home);
+assert(() => /^12\s500$/.test(pages.home.querySelector('#home-steps .m-big').textContent), 'Pas affichés sur l accueil');
 // Toucher n'importe où dans la carte ouvre l'objectif de pas (sauf le bouton d'import)
 pages.activity.querySelector('#btn-step-goal').click();
 assert(() => document.getElementById('sg-value'), 'Pas : la carte entière ouvre la saisie de l objectif');
 clearOverlays();
 { const cb = navigator.clipboard; Object.defineProperty(navigator, 'clipboard', { value: { readText: () => new Promise(() => {}) }, configurable: true });
-  pages.activity.querySelector('#btn-import-steps').click();
+  home.render(pages.home); pages.home.querySelector('#home-add-steps').click(); document.querySelector('#st-import').click();
   assert(() => !document.getElementById('sg-value'), 'Pas : le bouton d import ne l ouvre pas');
   Object.defineProperty(navigator, 'clipboard', { value: cb, configurable: true }); clearOverlays(); }
 
@@ -211,8 +212,8 @@ console.log('== v7.1 : nutrition animee, historique, graphique vide ==');
   await new Promise((r) => setTimeout(r, 250));
   assert(() => !document.querySelector('.day-pop'), 'Calendrier commun : se ferme apres le choix');
   assert(() => nh.querySelector('.date-back') && !/aujourd/.test(nh.querySelector('.date-pick').getAttribute('aria-label')), 'Autre jour : bouton retour a aujourd\'hui');
-  home.render(pages.home); activity.render(pages.activity); workout.render(pages.workout);
-  for (const p of [pages.home, pages.activity]) {
+  home.render(pages.home); workout.render(pages.workout);
+  for (const p of [pages.home]) {
     assert(() => p.querySelector('.date-back'), 'Autre jour : vaut pour les onglets à date');
   }
   nh.querySelector('.date-back').click();
@@ -798,11 +799,11 @@ console.log('== v5.2 : suppression des pesées et relevés de pas ==');
     const prevClip = navigator.clipboard;
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => todayISO(-9) + ':4321' } });
     activity.render(pages.activity);
-    pages.activity.querySelector('#btn-import-steps').click();
+    home.render(pages.home); pages.home.querySelector('#home-add-steps').click(); document.querySelector('#st-import').click();
     await new Promise((r) => setTimeout(r, 0));
     assert(() => store.userData.steps.byDate[todayISO(-9)] === 4321, 'Pas : le bouton coller importe le presse-papier');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { readText: async () => { throw new Error('refus'); } } });
-    pages.activity.querySelector('#btn-import-steps').click();
+    home.render(pages.home); pages.home.querySelector('#home-add-steps').click(); document.querySelector('#st-import').click();
     await new Promise((r) => setTimeout(r, 0));
     const sp = [...document.querySelectorAll('.sheet')].pop();
     assert(() => sp && sp.querySelector('#sp-input'), 'Pas : lecture refusee, champ de collage');

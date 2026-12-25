@@ -2,7 +2,6 @@
 import { render as renderHome, openWeekReport } from './modules/home.js';
 import { render as renderNutrition, receiveRecipe } from './modules/nutrition.js';
 import { render as renderWorkout, resumeActiveSession } from './modules/workout.js';
-import { render as renderActivity } from './modules/activity.js';
 import { render as renderProgress } from './modules/progress.js';
 import { applyTheme, openProfileModal, openExportModal } from './modules/settings.js';
 import { setNavigator, setDateListener } from './utils/nav.js';
@@ -14,7 +13,6 @@ const PAGES = [
   { id: 'page-nutrition', render: renderNutrition },
   { id: 'page-workout', render: renderWorkout },
   { id: 'page-progress', render: renderProgress },
-  { id: 'page-activity', render: renderActivity },
 ];
 
 const appContainer = document.getElementById('app-container');
@@ -47,13 +45,13 @@ const isStale = (i) => renderedAt[i] !== store.version;
 const markAllStale = () => renderedAt.fill(-1);
 
 // ---------- Position du carrousel ----------
-// 20 % = une page (le conteneur fait 5 écrans de large).
+// 25 % = une page (le conteneur fait 4 écrans de large).
 // En mouvement (doigt ou animation), translate3d : le carrousel a sa propre
 // couche GPU et se déplace sans être redessiné. Au repos, on repasse en
-// translate 2D pour libérer cette couche, qui fait cinq écrans de large.
+// translate 2D pour libérer cette couche, qui fait quatre écrans de large.
 // Au lâcher, la durée dépend de l'élan : la page repart à la vitesse du doigt.
 const slideEase = (ms) => `transform ${ms}ms cubic-bezier(0.25, 0.8, 0.25, 1)`;
-const restTransform = (index) => `translateX(${-index * 20}%)`;
+const restTransform = (index) => `translateX(${-index * 25}%)`;
 let restTimer = null;
 const settle = () => {
   clearTimeout(restTimer); restTimer = null;
@@ -65,7 +63,7 @@ function place(index, dragPx = 0, animate = true, ms = 360) {
   clearTimeout(restTimer);
   appContainer.style.transition = animate ? slideEase(ms) : 'none';
   if (!animate && !dragPx) { appContainer.style.transform = restTransform(index); return; }
-  appContainer.style.transform = `translate3d(calc(${-index * 20}% + ${dragPx}px), 0, 0)`;
+  appContainer.style.transform = `translate3d(calc(${-index * 25}% + ${dragPx}px), 0, 0)`;
   // `transitionend` ne vient pas toujours (app en arrière-plan, transition
   // interrompue) : une minuterie garantit le retour au repos.
   if (animate) restTimer = setTimeout(settle, ms + 60);
@@ -164,7 +162,7 @@ appContainer.addEventListener('touchstart', (e) => {
   // Couche GPU préparée dès le contact, pendant les premiers pixels du geste,
   // et non au moment où le carrousel doit déjà suivre le doigt.
   drag.promoted = !restTimer;
-  if (drag.promoted) { appContainer.style.transition = 'none'; appContainer.style.transform = `translate3d(${-currentPage * 20}%, 0, 0)`; }
+  if (drag.promoted) { appContainer.style.transition = 'none'; appContainer.style.transform = `translate3d(${-currentPage * 25}%, 0, 0)`; }
 }, { passive: true });
 
 appContainer.addEventListener('touchmove', (e) => {

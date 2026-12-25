@@ -10,7 +10,6 @@ export const PAGE_HOME = 0;
 export const PAGE_NUTRITION = 1;
 export const PAGE_WORKOUT = 2;
 export const PAGE_PROGRESS = 3;
-export const PAGE_ACTIVITY = 4;
 
 let handler = null;
 

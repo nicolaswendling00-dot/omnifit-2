@@ -185,9 +185,9 @@ canvas { max-width: 100%; }
   position: fixed;
   top: 0; left: 0;
   bottom: calc(var(--nav-h) + var(--safe-b));
-  width: 500vw;
+  width: 400vw;
   display: flex;
-  /* Pas de will-change permanent : une couche GPU de 5 écrans de large pèse
+  /* Pas de will-change permanent : une couche GPU de 4 écrans de large pèse
      lourd en mémoire sur iPhone. Le translate3d suffit à promouvoir la couche
      pendant les déplacements. La transition est posée en JS (app.js) : elle
      est coupée pendant que le carrousel suit le doigt. */
@@ -849,8 +849,6 @@ button.wd-exo { display: block; width: 100%; text-align: left; border: none; col
 .mus-group { font-size: 0.86rem; font-weight: 600; color: var(--text-3); padding: 12px 10px 4px; }
 .mus-group:first-child { padding-top: 0; }
 .vol-group td { font-size: 0.86rem; font-weight: 600; color: var(--text-3); padding: 12px 4px 4px; border-bottom: none; }
-.steps-bars .card-row { margin-bottom: 12px; }
-.steps-bars .segment { width: 112px; }
 .sb-plot { position: relative; display: flex; align-items: stretch; gap: 4px; height: 176px; }
 .sb-week { gap: 8px; }
 .sb-goal { position: absolute; left: 0; right: 0; bottom: calc(18px + (100% - 34px) * var(--goal)); border-top: 1.5px dashed rgba(var(--accent-rgb), 0.45); pointer-events: none; z-index: 1; }

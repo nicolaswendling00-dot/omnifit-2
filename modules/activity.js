@@ -1,6 +1,6 @@
-// OmniFit : page Pas
+// Pas : saisie, import et statistiques, ouverts depuis l'accueil
 import { store, todayISO, parseStepsPayload } from '../utils/storage.js';
-import { el, icons, openModal, openSheet, toast, fmtDateShort, haptic, pageHead, metricHTML, dateBar, periodRange, monthBuckets, PERIODS, periodHead, pagerAttrs, pageBars } from '../utils/ui.js';
+import { el, icons, openModal, openSheet, toast, fmtDateShort, fmtInt, haptic, periodRange, monthBuckets, PERIODS, periodHead, pagerAttrs, pageBars } from '../utils/ui.js';
 import { getViewDate } from '../utils/nav.js';
 
 // Jour décalé de n jours (dates locales AAAA-MM-JJ)
@@ -20,7 +20,7 @@ const stepGoal = () => store.userData.settings.stepsGoal || 10000;
 // Appelée une fois par jour affiché : elle ne sauvegarde pas elle même, le
 // rendu écrit tout en une fois à la fin (goalsDirty).
 let goalsDirty = false;
-function stepGoalFor(date) {
+export function stepGoalFor(date) {
   const live = stepGoal();
   const gbd = store.userData.steps.goalByDate;
   if (date === todayISO()) {
@@ -56,12 +56,13 @@ function openStepGoalModal(rerender) {
   });
 }
 
-function openLogStepsModal(rerender, prefill = null) {
+export function openLogStepsModal(rerender, prefill = null) {
   const form = el(`<div class="field-stack">
     <label class="field"><span>Nombre de pas</span><input id="st-count" type="number" inputmode="numeric" min="0" placeholder="8500" value="${prefill && prefill.count != null ? prefill.count : ''}" autofocus></label>
     <label class="field"><span>Date</span><input id="st-date" type="date" value="${prefill ? prefill.date : getViewDate()}"></label>
+    ${prefill ? '' : `<button type="button" class="btn btn-secondary btn-block" id="st-import">${icons.copy} Coller les pas de Santé</button>`}
   </div>`);
-  openModal({
+  const modal = openModal({
     title: prefill ? `Pas du ${fmtDateShort(prefill.date)}` : 'Ajouter des pas',
     content: form,
     actions: [
@@ -90,6 +91,8 @@ function openLogStepsModal(rerender, prefill = null) {
       },
     ],
   });
+  const imp = form.querySelector('#st-import');
+  if (imp) imp.addEventListener('click', () => { modal.close(); importStepsFromClipboard(rerender); });
 }
 
 // Série en cours : jours consécutifs à l'objectif. Aujourd'hui compte s'il
@@ -175,12 +178,18 @@ function barsHTML(items, goal, showVals, R) {
   </div>`;
 }
 
-export function render(container) {
-  const rerender = () => render(container);
-  const today = getViewDate(); // jour consulté, commun à tous les onglets
+// Statistiques des pas, dans un panneau. onChange : redessine l'accueil dessous.
+export function openStepsSheet(onChange) {
+  perOffset = 0;
+  const content = el('<div class="steps-sheet"></div>');
+  render(content, onChange);
+  openSheet({ title: 'Pas', content });
+}
+
+export function render(container, onChange = () => {}) {
+  const redraw = () => render(container, onChange);
+  const rerender = () => { redraw(); onChange(); };
   const byDate = store.userData.steps.byDate;
-  const steps = byDate[today] || 0;
-  const goal = stepGoalFor(today);
   const R = periodRange(perKind, perOffset, Object.keys(byDate).sort()[0]);
   const days = R.days;
   const logged = days.filter((d) => byDate[d] != null);
@@ -207,22 +216,9 @@ export function render(container) {
     });
   }
   const streak = goalStreak();
-  const left = goal - steps;
-  const say = left <= 0 ? 'Ton objectif est <b class="up">atteint</b>.'
-    : today === todayISO() ? `Encore à peu près <b>${Math.max(1, Math.round(left / 110))} minutes</b> de marche.`
-      : 'Objectif <b class="warn">manqué</b> ce jour là.';
-
   container.innerHTML = '';
   container.appendChild(el(`
-    <div class="steps-page">
-
-      <button type="button" class="band metric c-steps steps-hero" id="btn-step-goal" aria-label="Modifier l'objectif de pas">
-        ${metricHTML({ value: steps, goal, unit: 'pas' })}
-      </button>
-      <p class="say">${say}</p>
-      ${streak > 1 ? `<p class="say small">${streak} jours de suite à l'objectif.</p>` : ''}
-
-      <div class="steps-bars c-steps">
+    <div class="c-steps">
         <div class="segment" id="view-toggle">
           ${PERIODS.map(([k, l]) => `<button data-k="${k}" class="${perKind === k ? 'active' : ''}">${l}</button>`).join('')}
         </div>
@@ -232,30 +228,20 @@ export function render(container) {
           <span><b class="num">${hits}</b> jours à l'objectif</span>
           <span>Record <b class="num">${best.toLocaleString('fr-FR')}</b></span>
         </div>
-      </div>
+        ${streak > 1 ? `<p class="say small">${streak} jours de suite à l'objectif.</p>` : ''}
+        <button type="button" class="btn btn-secondary btn-block steps-actions" id="btn-step-goal">Objectif : ${fmtInt(goalNow)} pas par jour</button>
     </div>`));
-
-  container.firstElementChild.prepend(pageHead({
-    title: 'Pas',
-    left: [{ id: 'btn-import-steps', icon: icons.download, label: 'Importer les pas depuis Santé' }],
-    right: [{ id: 'btn-add-steps', icon: icons.plus, label: 'Ajouter des pas' }],
-  }), dateBar({
-    mark: (d) => (byDate[d] == null ? '' : byDate[d] >= stepGoalFor(d) ? 'ok' : 'on'),
-    onChange: rerender,
-  }));
 
   if (goalsDirty) { goalsDirty = false; store.persist(); }
 
-  container.querySelector('#btn-add-steps').addEventListener('click', () => openLogStepsModal(rerender));
   container.querySelector('#btn-step-goal').addEventListener('click', () => openStepGoalModal(rerender));
-  container.querySelector('#btn-import-steps').addEventListener('click', () => importStepsFromClipboard(rerender));
   container.querySelector('#view-toggle').addEventListener('click', (e) => {
     const btn = e.target.closest('button');
     if (!btn || btn.dataset.k === perKind) return;
     perKind = btn.dataset.k; perOffset = 0;
-    rerender();
+    redraw();
   });
-  pageBars(container.querySelector('.sb-plot'), (n) => { perOffset += n; rerender(); });
+  pageBars(container.querySelector('.sb-plot'), (n) => { perOffset += n; redraw(); });
   container.querySelector('.sb-plot').addEventListener('click', (e) => {
     const col = e.target.closest('.sb-col');
     if (!col) return;

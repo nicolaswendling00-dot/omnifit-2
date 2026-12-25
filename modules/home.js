@@ -3,12 +3,13 @@ import { store, todayISO } from '../utils/storage.js';
 import { PHASES, phaseOf, setPhase, trendAt } from '../utils/systeme.js';
 import { el, esc, icons, openModal, openSheet, toast, haptic, makeChart, fmtDateFull, attachSwipeToDelete, dateBar, metricHTML, periodRange, PERIODS, periodHead, attachPeriodPager, fmtNum, openDayPicker, tweenValues } from '../utils/ui.js';
 import { lineChartOptions, lineDataset } from '../utils/charts.js';
-import { goToPage, PAGE_NUTRITION, PAGE_WORKOUT, PAGE_ACTIVITY, getViewDate, setViewDate, isViewingToday } from '../utils/nav.js';
+import { goToPage, PAGE_NUTRITION, PAGE_WORKOUT, getViewDate, setViewDate, isViewingToday } from '../utils/nav.js';
 import { weeklySetsByMuscle } from '../utils/math.js';
 import { bodyMapSVG, bestView, isLegDay } from '../utils/bodyMap.js';
 import { exerciseLookup, openStartSessionSheet, openWorkoutDetail, recordsBetween, suggestRoutine, routinePlan, workoutTitle, workoutIntensity } from './workout.js';
 import { macroGoalsFor, coachState, renderCoachCard, openAddFood } from './nutrition.js';
 import { openSettings } from './settings.js';
+import { openStepsSheet, openLogStepsModal, stepGoalFor } from './activity.js';
 
 let weightChart = null;
 let smaVisible = true;
@@ -326,7 +327,7 @@ export function render(container) {
   const totals = store.dayTotals(today);
   const mg = macroGoalsFor(today);
   const steps = store.userData.steps.byDate[today] || 0;
-  const stepsGoal = settings.stepsGoal || 10000;
+  const stepsGoal = stepGoalFor(today);
   // Poids : la dernière pesée faite ce jour là ou avant, face à la première des
   // deux semaines qui précèdent.
   const upTo = store.userData.weights.filter((w) => w.date <= today);
@@ -360,7 +361,7 @@ export function render(container) {
           ${showFrom ? `<span class="num w-from">${fmtNum(first.value)}</span><span class="w-arrow">→</span>` : ''}<b class="num w-now ${coach ? { good: 'up', warn: 'warn', neutral: '' }[coach.tone] : ''}">${fmtNum(now)}</b><small>kg</small>${trend ? `<small class="w-trend">${fmtNum(trend.toFixed(1))} en tendance</small>` : ''}${icons.chevron}
         </button>
       </div>
-      <button type="button" class="metric c-steps" id="home-steps" aria-label="Pas">${metricHTML({ value: steps, goal: stepsGoal, unit: 'pas', tw: 'h-steps' })}${icons.chevron}</button>
+      <div class="steps-add"><button type="button" class="metric c-steps" id="home-steps" aria-label="Pas, voir les statistiques">${metricHTML({ value: steps, goal: stepsGoal, unit: 'pas', tw: 'h-steps' })}</button><button type="button" class="round" id="home-add-steps" aria-label="Ajouter des pas">${icons.plus}</button></div>
       <button type="button" class="metric c-kcal" id="home-kcal" aria-label="Calories">${metricHTML({ value: totals.kcal, goal: mg.kcalGoal, unit: 'kcal', tw: 'h-kcal' })}${icons.chevron}</button>
     </div>
   </div>`);
@@ -377,7 +378,8 @@ export function render(container) {
   on('#home-add', () => openAddMenu(rerender));
   on('#home-me', () => openSettings(rerender));
   on('#home-weight', () => openChartModal(rerender));
-  on('#home-steps', () => goToPage(PAGE_ACTIVITY));
+  on('#home-steps', () => openStepsSheet(rerender));
+  on('#home-add-steps', () => openLogStepsModal(rerender));
   on('#home-kcal', () => goToPage(PAGE_NUTRITION));
   on('#home-phase', () => openPhaseSheet(rerender));
   on('#home-coach', () => openPhaseSheet(rerender));

@@ -116,7 +116,7 @@ input[type="text"], input[type="number"], input[type="date"], select, textarea {
 .nav-btn text { font-family: var(--font); font-size: 8.4px; font-weight: 800; font-stretch: 112%; }
 .nav-btn:active svg { transform: scale3d(0.88, 0.88, 1); }
 .nav-btn.active { color: var(--accent); }
-.nav-btn.active:nth-child(1), .nav-btn.active:nth-child(5) { color: var(--steps); }
+.nav-btn.active:nth-child(1) { color: var(--steps); }
 .nav-btn.active:nth-child(2) { color: var(--kcal); }
 #bottom-nav.rs-nav > .rs-thumb { border-radius: 26px; background: var(--btn-fill); }
 
@@ -401,11 +401,9 @@ button.band { width: calc(100% + 2 * var(--space)); max-width: none; }
 .wd-exo-head { align-items: center; }
 
 /* ---------- Pas ---------- */
-.steps-hero { padding: 18px var(--space); }
-.steps-hero .m-big { font-size: 4.6rem; }
-.steps-page > .say { margin-top: 18px; }
-.steps-page > .say.small { margin-top: 4px; }
-.steps-bars { margin-top: 26px; }
+.steps-add { position: relative; }
+.steps-add .round { position: absolute; right: 0; top: 2px; width: 44px; height: 44px; }
+.steps-actions { margin-top: 18px; }
 .sb-bar { background: color-mix(in srgb, var(--c) 45%, var(--surface-2)); }
 .sb-bar.hit { background: var(--c); }
 
@@ -479,3 +477,5 @@ body[data-page="2"] #mini-session { display: none; }
 .session-overlay:has(.rest-topbar.active) { padding-bottom: calc(240px + var(--safe-b)); }
 .settings .row-sub a { color: var(--text); }
 .phase-v .ph { color: var(--text); font-size: 1.05rem; }
+/* Le nombre de pas laisse la place du bouton + : cinq chiffres tiennent aussi */
+.steps-add .m-big { font-size: min(2.35rem, calc(16vw - 25px)); line-height: 1.34; }
