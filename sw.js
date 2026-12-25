@@ -1,5 +1,5 @@
 // OmniFit 2, service worker (PWA offline)
-const CACHE_NAME = 'omnifit2-v1-1';
+const CACHE_NAME = 'omnifit2-v1-2';
 const ASSETS = [
   './',
   './index.html',

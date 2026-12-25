@@ -436,11 +436,6 @@ body[data-page="2"] #mini-session { display: none; }
   .flip-inner, .nut-mini, .meal-group-body { transition: none; }
 }
 
-/* Une seule fenêtre à la fois : celle du dessous s'efface tant qu'une autre est ouverte */
-.sheet-scrim > .sheet { opacity: 1; }
-.sheet-scrim:has(~ .sheet-scrim.visible) { background: transparent; }
-.sheet-scrim:has(~ .sheet-scrim.visible) > .sheet { opacity: 0; transition: opacity 180ms ease 120ms; }
-
 /* Réglage à une seule action : toute la ligne se touche */
 .row-tap { position: relative; }
 .row-tap > button { position: static; background: none; }
