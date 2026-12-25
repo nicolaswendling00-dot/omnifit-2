@@ -1,5 +1,5 @@
 // OmniFit 2, service worker (PWA offline)
-const CACHE_NAME = 'omnifit2-v1-2';
+const CACHE_NAME = 'omnifit2-v2-0';
 const ASSETS = [
   './',
   './index.html',
@@ -31,8 +31,9 @@ const ASSETS = [
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/icon-180.png',
-  './assets/icon.svg',
+  './assets/logo.png',
   './assets/grain.png',
+  './utils/systeme.js',
 ];
 
 // Installation : on télécharge chaque fichier en CONTOURNANT le cache HTTP

@@ -382,7 +382,7 @@ assert(() => overlay.querySelector('.set-row.done'), 'Série enregistrée');
 assert(() => overlay.querySelector('#rest-topbar').classList.contains('active'), 'Timer repos actif en haut');
 overlay.querySelector('#rt-skip').click();
 overlay.querySelector('[data-menu]').click();
-assert(() => [...document.querySelectorAll('.sheet')].pop().querySelectorAll('.menu-item').length === 4, 'Menu ⋯ : 4 actions');
+assert(() => [...document.querySelectorAll('.sheet')].pop().querySelectorAll('.menu-item').length === 6, 'Menu ⋯ : 6 actions');
 clearOverlays();
 
 overlay.querySelector('#s-finish').click();
@@ -1516,6 +1516,41 @@ console.log('== OmniFit 2 : progression, sans rangs, reprise des données ==');
   localStorage.clear(); localStorage.setItem('omniffit_userData', src);
   const fresh = await import('./utils/storage.js?copie');
   assert(fresh.store.userData.weights[0].value === 71 && localStorage.getItem('omniffit_userData') === src, 'Reprise : données copiées, originales intactes');
+}
+
+console.log('== Système Fluide ==');
+{
+  const sf = await import('./utils/systeme.js');
+  const keep = JSON.stringify(store.userData);
+  const ins = (goalType, vals, extra = {}) => mathmod.metabolicInsight({ goalType, today: todayISO(), bodyweight: 80, weights: vals.map((value, i) => ({ date: todayISO(-(vals.length - 1 - i)), value })), ...extra });
+  const flat = [80, 80.1, 79.9, 80, 80.1, 79.9, 80, 80];
+  assert(() => ins('Régime inversé', flat).suggestedDelta === 100, 'Régime inversé : poids stable, un palier de +100');
+  assert(() => { const r = ins('Régime inversé', [80, 80.1, 80.2, 80.4, 80.5, 80.6, 80.8, 80.9]); return r.status === 'reverse_hold' && r.suggestedDelta == null; }, 'Régime inversé : le poids monte, on garde le palier');
+  assert(() => ins('Régime inversé', flat, { lastAdjustDate: todayISO(-8) }).suggestedDelta === 100 && ins('Régime inversé', flat, { lastAdjustDate: todayISO(-6) }).status === 'cooldown', 'Régime inversé : sept jours entre deux paliers');
+  assert(() => { const w = flat.map((value, i) => ({ date: todayISO(i - 7), value })); w[7] = { ...w[7], value: 86, off: true }; const r = mathmod.metabolicInsight({ goalType: 'Reset', today: todayISO(), bodyweight: 80, weights: w }); return Math.abs(r.weeklyRateKg) < 0.16 && Math.abs(sf.trendAt(w, todayISO(), 7) - 80) < 0.1; }, 'Pesée mise de côté : ignorée par le coach et par la tendance');
+  assert(() => sf.nextPhase('Pré-préparation', 14, true).v === 'Perte de poids' && !sf.nextPhase('Pré-préparation', 14, false) && !sf.nextPhase('Recomposition', 400, true), 'Phases : suivante proposée au bon moment');
+  store.userData.nutrition.byDate = {};
+  const g = { kcalGoal: 2000, protG: 150, carbsG: 200, fatG: 60 };
+  store.applyCalorieSmoothing(todayISO(-1), -400, 2, -200, g);
+  store.applyCalorieSmoothing(todayISO(), -300, 3, -100, g);
+  assert(() => sf.regulation().left === -700 && sf.regulation().until === todayISO(4), 'Régulation : deux écarts ne se marchent pas dessus');
+  store.removeCalorieSmoothing(todayISO(-1));
+  assert(() => sf.regulation().left === -300, 'Régulation : laisser un écart garde l autre');
+  store.addWater(todayISO(), 250); store.addWater(todayISO(), -900);
+  assert(() => store.userData.nutrition.byDate[todayISO()].water === 0, 'Eau : jamais négative');
+  const rec = { name: 'Bowl "été" & œufs', prot: 30, carbs: 40, fat: 10, fiber: 5, ingredients: [{ name: 'Riz', weight: 150, per100: { prot: 7, carbs: 78, fat: 1, fiber: 1 } }] };
+  assert(() => { const r = sf.recipeFromLink(sf.recipeLink(rec)); return r.name === rec.name && r.prot === 30 && r.ingredients[0].carbs === 117; }, 'Recette : le lien garde tout');
+  assert(() => sf.recipeFromLink('https://x.fr/#recette=abc') === null && sf.recipeFromLink('') === null, 'Recette : lien abîmé refusé');
+  store.userData.workouts = [
+    { id: 'n1', date: todayISO(-9), exercises: [{ exerciseId: 'squat', sets: [{ weight: 100, reps: 8 }] }] },
+    { id: 'n2', date: todayISO(-2), deload: true, exercises: [{ exerciseId: 'squat', sets: [{ weight: 60, reps: 8 }] }] }];
+  store.persist();
+  assert(() => workout.gainMap(90).squat.pts.length === 1, 'Semaine allégée : absente de la progression');
+  store.userData.routines = [{ id: 'ra', name: 'A', exercises: ['squat'], days: [] }, { id: 'rb', name: 'B', exercises: ['bench'], days: [new Date().getDay()] }];
+  store.userData.settings.pausedExos = { squat: true };
+  assert(() => workout.suggestRoutine().routine.id === 'rb' && workout.suggestRoutine().planned, 'Routine prévue aujourd hui proposée en premier');
+  assert(() => workout.routinePlan(store.userData.routines[0]).exercises === 0, 'Exercice mis de côté : retiré de la séance');
+  store.userData = JSON.parse(keep); store.persist();
 }
 
 console.log(`\n===== RÉSULTAT : ${pass} OK / ${fail} FAIL =====`);

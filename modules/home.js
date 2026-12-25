@@ -1,6 +1,6 @@
 // OmniFit : page Aujourd'hui. Le corps à gauche, la journée à droite.
 import { store, todayISO } from '../utils/storage.js';
-import { calculateSMA } from '../utils/math.js';
+import { PHASES, phaseOf, setPhase, trendAt } from '../utils/systeme.js';
 import { el, esc, icons, openModal, openSheet, toast, haptic, makeChart, fmtDateFull, attachSwipeToDelete, dateBar, metricHTML, periodRange, PERIODS, periodHead, attachPeriodPager, fmtNum, openDayPicker, tweenValues } from '../utils/ui.js';
 import { lineChartOptions, lineDataset } from '../utils/charts.js';
 import { goToPage, PAGE_NUTRITION, PAGE_WORKOUT, PAGE_ACTIVITY, getViewDate, setViewDate, isViewingToday } from '../utils/nav.js';
@@ -19,6 +19,7 @@ function openLogWeightModal(rerender, prefill = null) {
   const form = el(`<div class="field-stack">
     <label class="field"><span>Poids (kg)</span><input id="w-value" type="number" step="0.1" inputmode="decimal" placeholder="75.2" value="${prefill ? prefill.value : ''}" autofocus></label>
     <label class="field"><span>Date</span><input id="w-date" type="date" value="${prefill ? prefill.date : getViewDate()}"></label>
+    <label class="settings-row"><span><span class="row-label">Mettre de côté</span><span class="row-sub" style="display:block">Gardée sur la courbe, ignorée par la tendance</span></span><span class="switch"><input id="w-off" type="checkbox" ${prefill && prefill.off ? 'checked' : ''}><span class="slider"></span></span></label>
   </div>`);
   openModal({
     title: prefill ? 'Modifier le poids' : 'Ajouter une pesée',
@@ -31,7 +32,7 @@ function openLogWeightModal(rerender, prefill = null) {
           const v = parseFloat(body.querySelector('#w-value').value);
           const d = body.querySelector('#w-date').value;
           if (!v || !d) { toast('Valeur invalide', 'error'); return 'keep'; }
-          store.addWeightLog(d, v);
+          store.addWeightLog(d, v, body.querySelector('#w-off').checked);
           haptic();
           rerender();
         },
@@ -52,6 +53,7 @@ function openChartModal(rerender) {
       <button type="button" class="chart-chip" id="btn-toggle-sma" aria-pressed="${smaVisible}" style="--c:#F2BF56"><i></i>Tendance</button>
       <button type="button" class="chart-chip" id="btn-toggle-cal" aria-pressed="${caloriesVisible}" style="--c:#1AB2AE"><i></i>Calories</button>
     </div>
+    <div class="trend-pick"><span>Tendance sur</span><div class="segment" id="w-trend">${[3, 5, 7].map((n) => `<button data-n="${n}" class="${n === store.userData.settings.trendDays ? 'active' : ''}">${n} jours</button>`).join('')}</div></div>
     <div class="w-modal-actions">
       <button class="btn btn-primary btn-sm" id="btn-log-weight">${icons.plus} Ajouter une pesée</button>
     </div>
@@ -106,6 +108,12 @@ function openChartModal(rerender) {
     modal.close();
     openLogWeightModal(rerender || (() => {}));
   });
+  content.querySelector('#w-trend').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    store.saveUserData({ settings: { trendDays: +b.dataset.n } });
+    content.querySelectorAll('#w-trend button').forEach((x) => x.classList.toggle('active', x === b));
+    draw(); haptic(); if (rerender) rerender();
+  });
   content.querySelector('#btn-toggle-sma').addEventListener('click', (e) => {
     smaVisible = !smaVisible;
     e.currentTarget.setAttribute('aria-pressed', smaVisible);
@@ -125,13 +133,13 @@ function openChartModal(rerender) {
       const row = el(`<div class="swipe-row" data-date="${w.date}">
         <button class="swipe-del" data-del aria-label="Supprimer la pesée">${icons.trash}</button>
         <div class="steps-list-item swipe-content">
-          <span>${fmtDateFull(w.date)}</span>
+          <span>${fmtDateFull(w.date)}${w.off ? '<small class="w-off">de côté</small>' : ''}</span>
           <span class="num">${fmtNum(w.value)} kg</span>
         </div>
       </div>`);
       row.querySelector('.swipe-content').addEventListener('click', () => {
         if (row.classList.contains('swiped')) return; // poubelle ouverte : on ne modifie pas
-        openLogWeightModal(() => { drawRecent(); draw(); if (rerender) rerender(); }, { date: w.date, value: w.value });
+        openLogWeightModal(() => { drawRecent(); draw(); if (rerender) rerender(); }, w);
       });
       row.querySelector('[data-del]').addEventListener('click', () => {
         const undo = store.removeWeightLog(w.date);
@@ -161,11 +169,10 @@ function renderWeightChart(canvas, R, still = false) {
   const pts = (arr) => arr.map((y, x) => ({ x, y }));
   const values = pts(days.map((d) => map[d] ?? null));
 
-  // Tendance lissée : moyenne mobile sur les pesées connues, reprojetée sur les
-  // jours. C'est elle qui montre la vraie direction, sans le bruit quotidien.
-  const sma = calculateSMA(all.map((w) => w.value), 5);
+  // Tendance : moyenne des derniers jours, sans les pesées mises de côté. C'est
+  // elle qui montre la vraie direction, sans le bruit quotidien.
   const smaMap = {};
-  all.forEach((w, i) => { smaMap[w.date] = sma[i]; });
+  all.forEach((w) => { if (!w.off) smaMap[w.date] = trendAt(all, w.date, store.userData.settings.trendDays); });
   const smaValues = pts(days.map((d) => (smaMap[d] != null ? Math.round(smaMap[d] * 10) / 10 : null)));
 
   const calValues = pts(days.map((d) => {
@@ -286,12 +293,7 @@ export function openWeekReport() {
   return true;
 }
 
-const LOGO = '<svg class="logo" viewBox="6 12 90 66" aria-hidden="true"><path d="M77 29 L50 55 C42 63 36 70 28 70 C19 70 13 63 13 55 C13 47 19 40 28 40 C36 40 42 46 50 55 C58 64 64 70 72 70 C81 70 87 63 87 55 C87 51 85.5 47.5 83 45" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="M88 18 L72.5 21.5 L84.5 33.5 Z" fill="currentColor" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/></svg>';
-const PHASES = [
-  { v: 'Perte de poids', t: 'Sèche', d: 'Perdre du gras, poids en baisse régulière' },
-  { v: 'Recomposition', t: 'Maintenance', d: 'Poids stable, recomposition corporelle' },
-  { v: 'Prise de muscle', t: 'Prise de masse', d: 'Construire du muscle, poids en hausse' },
-];
+const LOGO = '<span class="logo" aria-hidden="true"></span>';
 const initials = (name) => (name || '').trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase();
 
 // La carte du bas : la séance du jour consulté si elle est faite, sinon la
@@ -331,7 +333,8 @@ export function render(container) {
   const now = upTo.length ? upTo[upTo.length - 1].value : profile.weight;
   const from = new Date(today + 'T12:00:00'); from.setDate(from.getDate() - 14);
   const first = upTo.find((w) => w.date >= from.toISOString().slice(0, 10));
-  const phase = PHASES.find((p) => p.v === goal.type) || PHASES[1];
+  const trend = trendAt(store.userData.weights, today, settings.trendDays);
+  const phase = phaseOf(goal.type);
   const coach = coachState();
   // Le coach lit la tendance des 14 jours, pas les deux bouts : quand les deux
   // pesées disent l'inverse, on ne montre que la dernière.
@@ -354,7 +357,7 @@ export function render(container) {
       <div class="home-band">
         <button type="button" class="say" id="home-coach">${coach ? coach.say : `Encore <b>${Math.max(1, 5 - coachDays())} jour${5 - coachDays() > 1 ? 's' : ''}</b> de pesée pour lire ta tendance.`}</button>
         <button type="button" class="home-weight" id="home-weight" aria-label="Poids, voir la courbe">
-          ${showFrom ? `<span class="num w-from">${fmtNum(first.value)}</span><span class="w-arrow">→</span>` : ''}<b class="num w-now ${coach ? { good: 'up', warn: 'warn', neutral: '' }[coach.tone] : ''}">${fmtNum(now)}</b><small>kg</small>${icons.chevron}
+          ${showFrom ? `<span class="num w-from">${fmtNum(first.value)}</span><span class="w-arrow">→</span>` : ''}<b class="num w-now ${coach ? { good: 'up', warn: 'warn', neutral: '' }[coach.tone] : ''}">${fmtNum(now)}</b><small>kg</small>${trend ? `<small class="w-trend">${fmtNum(trend.toFixed(1))} en tendance</small>` : ''}${icons.chevron}
         </button>
       </div>
       <button type="button" class="metric c-steps" id="home-steps" aria-label="Pas">${metricHTML({ value: steps, goal: stepsGoal, unit: 'pas', tw: 'h-steps' })}${icons.chevron}</button>
@@ -394,7 +397,7 @@ function openGoalModal(rerender) {
   form.addEventListener('click', (e) => {
     const b = e.target.closest('.goal-choice');
     if (!b) return;
-    store.saveUserData({ goal: { type: b.dataset.v } });
+    if (b.dataset.v !== goal.type) setPhase(b.dataset.v);
     haptic();
     sh.close();
     if (rerender) rerender();

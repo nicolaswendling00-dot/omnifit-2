@@ -1,10 +1,11 @@
 // OmniFit : réglages, dans un panneau ouvert depuis l'accueil
 import { store, parseStepsPayload } from '../utils/storage.js';
+import { PHASES } from '../utils/systeme.js';
 import { harrisBenedict } from '../utils/math.js';
 import { el, esc, icons, openModal, openSheet, toast, confirmModal, fmtNum, fmtDateFull } from '../utils/ui.js';
 import { backfillNutritionGoals, freezePastGoals } from './nutrition.js';
 
-const VERSION = '1.1.1';
+const VERSION = '2.0';
 
 // 120 → « 2 min », 105 → « 1 min 45 »
 const fmtRest = (s) => `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60}` : ''}`;
@@ -48,7 +49,7 @@ export function openProfileModal(rerender, welcome = false) {
     <label class="field"><span>Poids initial (kg)</span><input id="p-weight" type="number" inputmode="decimal" step="0.1" ${val(p.weight)}></label>
     <label class="field"><span>Taille (cm)</span><input id="p-height" type="number" inputmode="numeric" ${val(p.height)}></label>
     ${welcome ? `<label class="field"><span>Objectif</span>
-      <select id="p-goal">${[['Perte de poids', 'Sèche'], ['Recomposition', 'Maintenance'], ['Prise de muscle', 'Prise de masse']].map(([v, t]) => `<option value="${v}" ${v === store.userData.goal.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
+      <select id="p-goal">${PHASES.map(({ v, t }) => `<option value="${v}" ${v === store.userData.goal.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
   </div>`);
   const modal = openModal({
     title: welcome ? 'Bienvenue' : 'Profil',
@@ -185,7 +186,7 @@ export function render(container) {
 
     <!-- 7. À PROPOS -->
     <div class="card settings-section">
-      <div class="settings-row"><span class="row-label">OmniFit 2</span><span class="num">v${VERSION}</span></div>
+      <div class="settings-row"><div><div class="row-label">Système Fluide</div><div class="row-sub">Appli personnelle, non officielle. La méthode est celle de Lucas Gouiffes : <a href="https://www.systeme-fluide.com/" target="_blank" rel="noopener">site officiel</a></div></div><span class="num">v${VERSION}</span></div>
     </div>
   </div>`);
   container.appendChild(root);
@@ -292,13 +293,13 @@ function openHealthSyncModal() {
         <div class="hs-step"><span class="hs-num">1</span><div>Raccourcis → <b>+</b>. Ajoute une action <b>Texte</b> vide (variable « Lignes »).</div></div>
         <div class="hs-step"><span class="hs-num">2</span><div><b>Répéter 7 fois</b> : calcule <b>Date = aujourd'hui − (Index−1) jours</b>, formate-la en <code>aaaa-MM-jj</code>, puis <b>« Rechercher des échantillons de Santé »</b> (Pas, <b>Somme</b>, filtré sur ce jour). Ajoute à « Lignes » le texte <code>[date]:[somme]</code>.</div></div>
         <div class="hs-step"><span class="hs-num">3</span><div>Après la boucle : <b>« Combiner le texte »</b> (Lignes, avec <b>nouvelles lignes</b>) → <b>« Copier dans le presse-papiers »</b>.</div></div>
-        <div class="hs-step"><span class="hs-num">4</span><div>Lance-le, ouvre OmniFit, touche le bouton ci-dessus. Automatise-le ensuite (Automatisation → Heure de la journée).</div></div>
+        <div class="hs-step"><span class="hs-num">4</span><div>Lance-le, ouvre Système Fluide, touche le bouton ci-dessus. Automatise-le ensuite (Automatisation → Heure de la journée).</div></div>
       </div>
     </div>
 
     <div class="hs-method">
       <div class="hs-method-h">Méthode B, dans Safari</div>
-      <div class="muted" style="font-size:0.8rem;line-height:1.5;margin-bottom:10px">Si tu ouvres OmniFit dans Safari. Le raccourci ouvre cette adresse avec les 7 jours en paramètre (paires séparées par <code>;</code>).</div>
+      <div class="muted" style="font-size:0.8rem;line-height:1.5;margin-bottom:10px">Si tu ouvres Système Fluide dans Safari. Le raccourci ouvre cette adresse avec les 7 jours en paramètre (paires séparées par <code>;</code>).</div>
       <div class="hs-url">
         <div class="hs-url-label">Adresse à composer</div>
         <code id="hs-url-code">${base}?steps=</code><span style="color:var(--text-2)">‹Lignes, avec ; ›</span>

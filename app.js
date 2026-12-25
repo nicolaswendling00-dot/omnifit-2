@@ -1,6 +1,6 @@
 // OmniFit 2, app.js : orchestrateur (navigation, glissement entre onglets, boot)
 import { render as renderHome, openWeekReport } from './modules/home.js';
-import { render as renderNutrition } from './modules/nutrition.js';
+import { render as renderNutrition, receiveRecipe } from './modules/nutrition.js';
 import { render as renderWorkout, resumeActiveSession } from './modules/workout.js';
 import { render as renderActivity } from './modules/activity.js';
 import { render as renderProgress } from './modules/progress.js';
@@ -258,6 +258,7 @@ const paintDay = () => { document.getElementById('nav-day').textContent = new Da
 paintDay();
 if (window.omnifitReady) window.omnifitReady(); // l'écran de lancement peut se lever
 resumeActiveSession(rerenderCurrent);
+if (receiveRecipe(window.location.hash)) window.history.replaceState({}, '', window.location.pathname);
 prerenderOthers();
 setTimeout(welcome, 1500); // une fois l'écran de lancement levé
 

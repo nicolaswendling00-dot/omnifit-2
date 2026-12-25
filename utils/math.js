@@ -129,6 +129,7 @@ function isoToDayNumber(iso) {
 function goalDirection(goalType) {
   if (goalType === 'Perte de poids') return 'down';
   if (goalType === 'Prise de muscle') return 'up';
+  if (goalType === 'Régime inversé') return 'reverse'; // calories qui remontent, poids qui tient
   return 'hold'; // Recomposition ≈ maintenance : le poids stable EST le but
 }
 
@@ -156,7 +157,7 @@ export function metabolicInsight(opts = {}) {
   const minDay = todayN - windowDays;
 
   const pts = weights
-    .filter((w) => typeof w.value === 'number')
+    .filter((w) => typeof w.value === 'number' && !w.off) // pesées mises de côté exclues
     .map((w) => ({ x: isoToDayNumber(w.date), y: w.value }))
     .filter((p) => p.x > minDay && p.x <= todayN)
     .sort((a, b) => a.x - b.x);
@@ -206,7 +207,10 @@ export function metabolicInsight(opts = {}) {
     if (weeklyRateKg <= -stall) status = 'on_track';
     else if (weeklyRateKg >= stall) { status = 'overshoot'; suggestedDelta = -200; }
     else { status = 'plateau'; suggestedDelta = -200; }
-  } else {                              // prise / reverse diet
+  } else if (dir === 'reverse') {       // un petit palier tant que le poids tient
+    if (weeklyRateKg >= stall) status = 'reverse_hold';
+    else { status = 'reverse_step'; suggestedDelta = 100; }
+  } else {                              // prise
     if (weeklyRateKg >= stall) status = 'on_track';
     else if (weeklyRateKg <= -stall) { status = 'overshoot'; suggestedDelta = 200; }
     else { status = 'plateau'; suggestedDelta = 200; }
@@ -217,7 +221,7 @@ export function metabolicInsight(opts = {}) {
   let daysSinceAdjust = null;
   if (suggestedDelta != null && lastAdjustDate) {
     daysSinceAdjust = todayN - isoToDayNumber(lastAdjustDate);
-    if (daysSinceAdjust >= 0 && daysSinceAdjust < cooldownDays) {
+    if (daysSinceAdjust >= 0 && daysSinceAdjust < (dir === 'reverse' ? 7 : cooldownDays)) {
       status = 'cooldown';
       suggestedDelta = null;
     }

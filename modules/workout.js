@@ -83,7 +83,7 @@ export function gainMap(days = 90) {
   if (gainMemo.v === store.version && gainMemo.since === since && gainMemo.data === store.userData.workouts) return gainMemo.map;
   const pts = {};
   for (const w of [...store.userData.workouts].sort((a, b) => a.date.localeCompare(b.date))) {
-    if (w.date < since) continue;
+    if (w.date < since || w.deload) continue;
     for (const wx of w.exercises) {
       const v = exoScore(wx);
       if (v > 0) (pts[wx.exerciseId] = pts[wx.exerciseId] || []).push({ date: w.date, v });
@@ -205,10 +205,27 @@ const exoVolume = (wx) => doneSets(wx).reduce((a, s) => a + s.weight * s.reps, 0
 function exoEntries(exerciseId) {
   const out = [];
   for (const w of store.userData.workouts) {
+    if (w.deload) continue; // séance allégée : ni référence, ni progression
     const wx = w.exercises.find((x) => x.exerciseId === exerciseId);
     if (wx && wx.sets.length) out.push({ workout: w, wx });
   }
   return out;
+}
+
+// ---------- Semaine allégée, exercices mis de côté, exercices au temps ----------
+const deloadOn = () => (store.userData.settings.deloadUntil || '') >= todayISO();
+const pausedExos = () => store.userData.settings.pausedExos || {};
+const activeExos = (ids) => ids.filter((id) => !pausedExos()[id]);
+const TIMED = ['plank', 'sidePlank', 'deadHang', 'wallSit'];
+const isTimed = (id) => (store.userData.settings.timedExos || {})[id] ?? TIMED.includes(id);
+const setTxt = (id, s) => (isTimed(id) ? `${s.weight ? `${fmtNum(s.weight)} kg, ` : ''}${s.reps} s` : `${fmtNum(s.weight)} kg × ${s.reps}`);
+const rirTxt = (s) => (s.rir == null ? '' : ` <small class="rir">RIR ${s.rir === 4 ? '4+' : s.rir}</small>`);
+// Séries à reproduire dans la séance ouverte : la référence, ou en semaine
+// allégée la moitié des séries à 90 % de la charge.
+function refEntry(id) {
+  const best = bestEntry(id);
+  if (!best || !session || !session.deload) return best;
+  return { ...best, sets: best.sets.slice(0, Math.ceil(best.sets.length / 2)).map((s) => ({ ...s, weight: Math.round(s.weight * 1.8) / 2 })) };
 }
 
 // Dernier workout contenant l'exo → { workout, wx }
@@ -300,6 +317,7 @@ function bestEntry(exerciseId, refDate = null) {
 // de la séance précédente. Quand on corrige une ancienne séance, « précédente »
 // veut dire avant ELLE (et jamais elle-même), pas la dernière en date.
 function exoImprovement(wx) {
+  if (session && session.deload) return null;
   const date = session ? session.date : todayISO();
   const selfId = session ? session.editingId : null;
   const prev = exoEntries(wx.exerciseId)
@@ -344,16 +362,17 @@ export function suggestRoutine() {
   const pct = Object.fromEntries(volumeRows().rows.filter((r) => r.goal).map((r) => [r.m.id, Math.min(1, r.done / r.goal)]));
   let best = null;
   for (const r of store.userData.routines) {
-    if (!r.exercises.length) continue;
-    const ids = new Set(r.exercises);
+    const ids = new Set(activeExos(r.exercises));
+    if (!ids.size) continue;
+    const planned = (r.days || []).includes(new Date().getDay());
     const last = [...store.userData.workouts].reverse().find((w) => w.exercises.filter((x) => ids.has(x.exerciseId)).length >= ids.size / 2);
     const days = last ? Math.round((parseISO(todayISO()) - parseISO(last.date)) / 86400000) : null;
     if (days === 0) continue; // déjà faite aujourd'hui
-    const muscles = new Set(r.exercises.flatMap((id) => ((exerciseLookup(id) || {}).primaryMuscles || []).map((x) => x.m)).filter((m) => m in pct));
+    const muscles = new Set([...ids].flatMap((id) => ((exerciseLookup(id) || {}).primaryMuscles || []).map((x) => x.m)).filter((m) => m in pct));
     const late = [...muscles].sort((a, b) => pct[a] - pct[b])[0];
     const lag = muscles.size ? [...muscles].reduce((a, m) => a + 1 - pct[m], 0) / muscles.size : 0;
-    const score = Math.min(14, days ?? 14) / 14 + lag;
-    if (!best || score > best.score) best = { routine: r, days, late: late && pct[late] < 0.7 ? late : null, score };
+    const score = Math.min(14, days ?? 14) / 14 + lag + (planned ? 10 : 0);
+    if (!best || score > best.score) best = { routine: r, days, late: late && pct[late] < 0.7 ? late : null, planned, score };
   }
   return best;
 }
@@ -797,6 +816,7 @@ function stopRestTimer() {
   if (sessionUI) {
     const bar = sessionUI.overlay.querySelector('#rest-topbar');
     if (bar) { bar.classList.remove('active', 'pulse'); }
+    const rir = sessionUI.overlay.querySelector('#rir-bar'); if (rir) rir.hidden = true;
   }
 }
 
@@ -1020,7 +1040,7 @@ function buildExerciseDetail(exerciseId) {
     const labels = setLabels(wx.sets);
     const setsHtml = wx.sets.map((s, i) => `<div class="ed-set${s === top ? ' is-top' : ''}">
       <span class="ed-set-n ${labels[i].cls}">${labels[i].text}</span>
-      <span class="ed-set-v">${fmtNum(s.weight)} kg × ${s.reps}</span>
+      <span class="ed-set-v">${setTxt(wx.exerciseId, s)}${rirTxt(s)}</span>
       ${s === top ? '<span class="ed-set-tag">Meilleure</span>' : ''}
     </div>`).join('');
     const row = el(`<div class="ed-hist-item${isRef ? ' ed-hist-best' : ''}">
@@ -1148,7 +1168,7 @@ export function openWorkoutDetail(w, highlightId = null) {
           </span>
         </span>
         <span class="wd-sets">
-          ${wx.sets.map((s, j) => `<span class="wd-set${s === top ? ' is-top' : ''}"><span class="wd-set-n ${labels[j].cls}">${labels[j].text}</span><span class="wd-set-v">${fmtNum(s.weight)} kg × ${s.reps}</span></span>`).join('')}
+          ${wx.sets.map((s, j) => `<span class="wd-set${s === top ? ' is-top' : ''}"><span class="wd-set-n ${labels[j].cls}">${labels[j].text}</span><span class="wd-set-v">${setTxt(wx.exerciseId, s)}${rirTxt(s)}</span></span>`).join('')}
         </span>
       </button>`;
     }).join('')}
@@ -1232,6 +1252,8 @@ function openExoMenu(idx) {
     <button class="menu-item" data-a="reorder">${icons.drag} Réorganiser les exercices</button>
     <button class="menu-item" data-a="superset">${icons.link} Superset…</button>
     <button class="menu-item" data-a="replace">${icons.swap} Remplacer l'exercice</button>
+    <button class="menu-item" data-a="timed">${icons.play} ${isTimed(wx.exerciseId) ? 'Compter en répétitions' : 'Compter en secondes'}</button>
+    <button class="menu-item" data-a="rest">${icons.pause} Mettre de côté (blessure)</button>
     <button class="menu-item danger" data-a="delete">${icons.trash} Supprimer</button>
   </div>`);
   const sheet = openSheet({ title: def.name, content: form });
@@ -1253,6 +1275,17 @@ function openExoMenu(idx) {
         sessionUI.renderExos();
         toast(`Remplacé par ${exo.name}`, 'success');
       }, 'Remplacer par…');
+    } else if (a === 'timed') {
+      store.saveUserData({ settings: { timedExos: { [wx.exerciseId]: !isTimed(wx.exerciseId) } } });
+      sessionUI.renderExos();
+    } else if (a === 'rest') {
+      store.saveUserData({ settings: { pausedExos: { [wx.exerciseId]: true } } });
+      const [gone] = session.exercises.splice(idx, 1);
+      sessionUI.renderExos();
+      toast('Mis de côté, retiré des prochaines séances', 'info', { label: 'Annuler', onClick: () => {
+        store.saveUserData({ settings: { pausedExos: { [wx.exerciseId]: false } } });
+        if (session && sessionUI) { session.exercises.splice(idx, 0, gone); sessionUI.renderExos(); }
+      } });
     } else if (a === 'reorder') {
       const labels = session.exercises.map((x) => (exerciseLookup(x.exerciseId) || { name: '?' }).name);
       openReorderSheet(labels, (order) => {
@@ -1267,6 +1300,10 @@ function openExoMenu(idx) {
 
 // Choix du type d'une série. Un appui sur un des trois boutons applique et
 // referme aussitôt (pas de validation supplémentaire).
+const RIR_BTNS = [0, 1, 2, 3, 4].map((n) => `<button type="button" data-rir="${n}" aria-label="${n === 4 ? '4 ou plus' : n} en réserve">${n === 4 ? '4+' : n}</button>`).join('');
+const markRir = (host, s) => host.querySelectorAll('[data-rir]').forEach((b) => b.setAttribute('aria-pressed', !!s && s.rir === +b.dataset.rir));
+// Toucher la valeur déjà choisie l'efface
+const setRir = (s, n) => { if (s.rir === n) delete s.rir; else s.rir = n; };
 function openSetKindSheet(set, onDone) {
   const current = set.kind || 'normal';
   const form = el(`<div>
@@ -1280,9 +1317,13 @@ function openSetKindSheet(set, onDone) {
         <span>${k.label}</span>
       </button>`).join('')}
     </div>
+    <div class="rir-bar in-sheet"><span>Reps en réserve</span>${RIR_BTNS}</div>
   </div>`);
+  markRir(form, set);
   const sheet = openSheet({ title: 'Type de série', content: form });
   form.addEventListener('click', (e) => {
+    const rir = e.target.closest('[data-rir]');
+    if (rir) { setRir(set, +rir.dataset.rir); haptic(); sheet.close(); if (onDone) onDone(); return; }
     const b = e.target.closest('.set-kind-btn');
     if (!b) return;
     const k = b.dataset.k;
@@ -1384,9 +1425,10 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
       editingId: editWorkout ? editWorkout.id : null,
       name: editWorkout ? workoutTitle(editWorkout) : (fromRoutine ? fromRoutine.name : ''),
       cur: 0, // exercice à l'écran
+      deload: editWorkout ? !!editWorkout.deload : deloadOn(),
       exercises: editWorkout
         ? editWorkout.exercises.map((wx) => ({ exerciseId: wx.exerciseId, ss: wx.ss, sets: wx.sets.map((s) => ({ ...s })) }))
-        : (fromRoutine ? fromRoutine.exercises.map((id) => ({ exerciseId: id, sets: [] })) : []),
+        : (fromRoutine ? activeExos(fromRoutine.exercises).map((id) => ({ exerciseId: id, sets: [] })) : []),
     };
   }
   persistSession();
@@ -1411,6 +1453,7 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
         <button class="btn btn-ghost btn-sm" id="rt-plus">+30 s</button>
         <button class="btn btn-secondary btn-sm" id="rt-skip">Passer</button>
       </div>
+      <div class="rir-bar" id="rir-bar" hidden><span>Reps en réserve</span>${RIR_BTNS}</div>
       <button class="btn btn-cream btn-block" id="s-main"></button>
     </div>
   </div>`);
@@ -1447,16 +1490,34 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
     rerenderPage();
   };
 
+  // Reps en réserve de la série qu'on vient de valider, demandées pendant le repos
+  const rirBar = overlay.querySelector('#rir-bar');
+  let rirFor = null;
+  const askRir = (exo, i) => {
+    rirFor = { exo, i };
+    rirBar.hidden = isTimed(session.exercises[exo].exerciseId);
+    markRir(rirBar, session.exercises[exo].sets[i]);
+  };
+  rirBar.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rir]');
+    const s = b && rirFor && session.exercises[rirFor.exo] && session.exercises[rirFor.exo].sets[rirFor.i];
+    if (!s) return;
+    setRir(s, +b.dataset.rir); haptic();
+    rirBar.hidden = true;
+    renderExo(rirFor.exo);
+  });
+
   // Carte d'un exercice (null si l'exercice n'existe plus)
   const exoCard = (wx, idx) => {
       const def = exerciseLookup(wx.exerciseId);
       if (!def) return null;
       // Référence = meilleure séance du dernier mois (séries de travail seules)
-      const best = bestEntry(wx.exerciseId);
+      const best = refEntry(wx.exerciseId);
+      const timed = isTimed(wx.exerciseId);
       const prevSets = best ? best.sets : [];
       const imp = exoImprovement(wx);
       // Conseil affiché tant qu'aucune série n'est validée
-      const tip = doneSets(wx).length ? null : suggestLoad(wx.exerciseId, session.editingId);
+      const tip = doneSets(wx).length || session.deload || timed ? null : suggestLoad(wx.exerciseId, session.editingId);
 
       // Une ligne par série de l'exo — validée ou non : dévalider ne fait donc
       // pas disparaître la ligne, ses valeurs restent en place et il suffit de
@@ -1475,8 +1536,8 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
         rowsHtml += `<div class="set-row${done ? ' done' : ''}${live ? ' sr-live' : ''}" data-idx="${idx}" data-set="${i}">
           ${live ? '<button class="sr-del" data-del aria-label="Supprimer la série">' + icons.trash + '</button>' : ''}
           <div class="sr-content">
-            <button class="sr-n ${lab.cls}" data-kind="${i}" aria-label="Type de série">${lab.text}</button>
-            <button class="sr-prev" data-prev="${i}" ${prev ? '' : 'disabled'}>${prev ? `${fmtNum(prev.weight)} × ${prev.reps}` : ''}</button>
+            <button class="sr-n ${lab.cls}" data-kind="${i}" aria-label="Type de série">${lab.text}${s && s.rir != null ? `<small class="rir">RIR ${s.rir === 4 ? '4+' : s.rir}</small>` : ''}</button>
+            <button class="sr-prev" data-prev="${i}" ${prev ? '' : 'disabled'}>${prev ? (timed ? setTxt(wx.exerciseId, prev) : `${fmtNum(prev.weight)} × ${prev.reps}`) : ''}</button>
             <input class="sr-kg" type="number" inputmode="decimal" step="0.5" min="0" value="${s && s.weight != null ? s.weight : ''}" placeholder="${prev ? fmtNum(prev.weight) : ''}">
             <input class="sr-reps" type="number" inputmode="numeric" min="1" value="${s && s.reps != null ? s.reps : ''}" placeholder="${prev ? prev.reps : ''}">
             <button class="sr-check${done ? ' on' : ''}" data-check="${i}" aria-label="Valider la série">${icons.check}</button>
@@ -1496,10 +1557,11 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
           <button class="round" data-menu="${idx}" aria-label="Options">${icons.dots}</button>
         </div>
         <div class="set-table">
-          <div class="set-thead"><span>Série</span><span>Réf</span><span>kg</span><span>reps</span><span></span></div>
+          <div class="set-thead"><span>Série</span><span>Réf</span><span>kg</span><span>${timed ? 'sec' : 'reps'}</span><span></span></div>
           ${rowsHtml}
         </div>
         ${tip ? `<button type="button" class="exo-tip" data-tip="${tip.weight}">Essaie <b>${fmtNum(tip.weight)} kg</b>, ${fmtNum(tip.from.weight)} kg × ${tip.from.reps} est acquis</button>` : ''}
+        ${timed && rowSets.some((s) => !isDone(s)) ? `<button type="button" class="btn btn-secondary btn-block hold-btn" data-hold="${idx}">${icons.play} <span>Lancer le chrono</span></button>` : ''}
         <button class="btn btn-ghost btn-sm sr-add" data-add="${idx}">${icons.plus} Ajouter une série</button>
       </div>`);
   };
@@ -1520,7 +1582,7 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
   };
   // Bandeau des exercices : une case par série, pleine une fois validée. Un seul
   // exercice à l'écran, et un seul gros bouton qui dit toujours la suite.
-  const setCount = (wx) => Math.max(wx.sets.length, (bestEntry(wx.exerciseId) || { sets: [] }).sets.length, 1);
+  const setCount = (wx) => Math.max(wx.sets.length, (refEntry(wx.exerciseId) || { sets: [] }).sets.length, 1);
   const openRow = () => overlay.querySelector('.exo-card.cur .set-row:not(.done)');
   const paintStrip = () => {
     overlay.querySelector('#s-thumbs').innerHTML = session.exercises.map((wx, i) => {
@@ -1625,10 +1687,11 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
           let kg = parseFloat(r.querySelector('.sr-kg').value);
           let reps = parseInt(r.querySelector('.sr-reps').value, 10);
           // Cocher sans saisir valide la référence affichée en gris
-          const ref = j === i ? (bestEntry(wxx.exerciseId) || { sets: [] }).sets[j] : null;
+          const ref = j === i ? (refEntry(wxx.exerciseId) || { sets: [] }).sets[j] : null;
           if (ref && isNaN(kg)) kg = ref.weight;
           if (ref && !reps) reps = ref.reps;
-          if (j === i && (isNaN(kg) || !reps)) { toast('Poids et reps requis', 'error'); return; }
+          if (isNaN(kg) && reps && isTimed(wxx.exerciseId)) kg = 0;
+          if (j === i && (isNaN(kg) || !reps)) { toast(isTimed(wxx.exerciseId) ? 'Durée requise' : 'Poids et reps requis', 'error'); return; }
           if (isNaN(kg) || !reps) continue; // ligne intermédiaire vide : ignorée
           captured.push({ j, weight: kg, reps });
         }
@@ -1643,6 +1706,7 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
         haptic();
         renderExo(exoIdx);
         startRestTimer(wxx.exerciseId);
+        askRir(exoIdx, i);
       }
       return;
     }
@@ -1653,6 +1717,24 @@ function openSession(rerenderPage, fromRoutine = null, editWorkout = null, resum
       const [gone] = wxd.sets.splice(at, 1);
       renderExo(+row.dataset.idx);
       toast('Série supprimée', 'info', { label: 'Annuler', onClick: () => { if (!session) return; wxd.sets.splice(at, 0, gone); renderExos(); } });
+      return;
+    }
+    const holdBtn = e.target.closest('[data-hold]');
+    if (holdBtn) {
+      const paint = (icon, txt) => { holdBtn.innerHTML = `${icon} <span>${txt}</span>`; };
+      const row = holdBtn.closest('.exo-card').querySelector('.set-row:not(.done)');
+      if (!holdBtn._from) {
+        // L'heure de départ, pas un compteur : juste même si iOS gèle la page
+        holdBtn._from = Date.now();
+        const show = () => { if (!holdBtn.isConnected) { clearInterval(holdBtn._t); return; } paint(icons.pause, `Arrêter, ${formatTime((Date.now() - holdBtn._from) / 1000)}`); };
+        show(); holdBtn._t = setInterval(show, 250);
+      } else {
+        clearInterval(holdBtn._t);
+        row.querySelector('.sr-reps').value = Math.max(1, Math.round((Date.now() - holdBtn._from) / 1000));
+        holdBtn._from = null; paint(icons.play, 'Relancer le chrono');
+        keepTyped(row);
+      }
+      haptic();
       return;
     }
     const tipBtn = e.target.closest('.exo-tip');
@@ -1765,7 +1847,7 @@ function showSummary(exercises, closeSession) {
   // Meilleure série de chaque exercice, comparée à la séance précédente
   const perf = exercises.map((wx) => ({
     name: (exerciseLookup(wx.exerciseId) || { name: wx.exerciseId }).name,
-    top: topSet(wx), imp: exoImprovement(wx), record: isRecord(wx, session.date, session.editingId),
+    id: wx.exerciseId, top: topSet(wx), imp: exoImprovement(wx), record: isRecord(wx, session.date, session.editingId),
   })).filter((p) => p.top).sort((a, b) => b.record - a.record);
 
   const imps = perf.map((p) => p.imp).filter((v) => v != null);
@@ -1784,8 +1866,8 @@ function showSummary(exercises, closeSession) {
     </div>
     <h3 style="margin:14px 0 6px">Meilleures séries</h3>
     <div class="sum-perf">${perf.map((p) => `<div class="sum-row">
-      <div><div class="sum-name">${esc(p.name)}</div><div class="muted">${p.top.weight ? `${fmtNum(p.top.weight)} kg × ${p.top.reps}` : `${p.top.reps} reps`}</div></div>
-      <span class="sum-res${p.record ? ' rec' : ''}">${p.record ? 'Record' : p.imp == null ? 'Première fois' : p.imp === 0 ? 'Comme la dernière fois' : `${signed(p.imp)}`}</span>
+      <div><div class="sum-name">${esc(p.name)}</div><div class="muted">${p.top.weight || isTimed(p.id) ? setTxt(p.id, p.top) : `${p.top.reps} reps`}</div></div>
+      <span class="sum-res${p.record ? ' rec' : ''}">${p.record ? 'Record' : session.deload ? 'Allégée' : p.imp == null ? 'Première fois' : p.imp === 0 ? 'Comme la dernière fois' : `${signed(p.imp)}`}</span>
     </div>`).join('')}</div>
     <button class="btn btn-secondary btn-block" id="sum-note" style="margin-top:14px">${icons.edit} <span id="sum-note-lbl">${session.notes ? 'Modifier la note' : 'Note de séance'}</span></button>
     ${session.notes ? `<div class="wd-note" id="sum-note-preview" style="margin-top:8px">${esc(session.notes)}</div>` : '<div id="sum-note-preview"></div>'}
@@ -1827,6 +1909,7 @@ function showSummary(exercises, closeSession) {
               date: session.date,
               notes: session.notes,
               ...(session.name ? { name: session.name } : null),
+              ...(session.deload ? { deload: true } : null),
               exercises,
               totalVolume: Math.round(totalVolume),
               totalTime,
@@ -1901,6 +1984,7 @@ function openRoutineEditor(routine, rerender) {
     : { id: crypto.randomUUID(), name: '', exercises: [] };
   const form = el(`<div>
     <label class="field"><span>Nom</span><input id="r-name" type="text" value="${esc(r.name)}" placeholder="Push A"></label>
+    <div class="field"><span>Jours prévus</span><div class="day-chips" id="r-days">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button type="button" data-d="${d}" aria-pressed="${(r.days || []).includes(d)}" aria-label="${['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'][d]}">${'DLMMJVS'[d]}</button>`).join('')}</div></div>
     <div id="r-exos"></div>
     <div class="routine-editor-actions">
       <button class="btn btn-secondary btn-sm" id="r-add">${icons.plus} Exercice</button>
@@ -1908,6 +1992,12 @@ function openRoutineEditor(routine, rerender) {
     </div>
   </div>`);
 
+  form.querySelector('#r-days').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const d = +b.dataset.d; const on = b.getAttribute('aria-pressed') !== 'true';
+    r.days = (r.days || []).filter((x) => x !== d).concat(on ? d : []);
+    b.setAttribute('aria-pressed', on); haptic();
+  });
   const listEl = form.querySelector('#r-exos');
   const renderList = () => {
     listEl.innerHTML = r.exercises.length ? '' : '<div class="empty-state">Aucun exercice</div>';
@@ -2425,9 +2515,9 @@ export function muscleNames(load, n = 3) {
 }
 // Ce qu'une routine va faire travailler, avec autant de séries que la référence
 export function routinePlan(r) {
-  const exercises = r.exercises.map((id) => ({ exerciseId: id, sets: Array.from({ length: (bestEntry(id) || { sets: [1, 1, 1] }).sets.length }, () => ({ reps: 1, weight: 1 })) }));
+  const exercises = activeExos(r.exercises).map((id) => ({ exerciseId: id, sets: Array.from({ length: Math.ceil((bestEntry(id) || { sets: [1, 1, 1] }).sets.length / (deloadOn() ? 2 : 1)) }, () => ({ reps: 1, weight: 1 })) }));
   const load = normalizeLoad(muscleLoad(exercises));
-  return { load, sets: exercises.reduce((a, x) => a + x.sets.length, 0), muscles: Object.keys(load).length, exercises: r.exercises.length };
+  return { load, sets: exercises.reduce((a, x) => a + x.sets.length, 0), muscles: Object.keys(load).length, exercises: exercises.length };
 }
 
 export function render(container) {
@@ -2445,7 +2535,7 @@ export function render(container) {
   const idx = strengthIndex();
   let why = '';
   if (hero && tip && tip.routine === hero) {
-    why = tip.days == null ? 'Jamais faite.' : `Dernière fois il y a ${plural(tip.days, 'jour')}${tip.late ? `, <b>${muscleLabel(tip.late).toLowerCase()} en retard</b>` : ''}.`;
+    why = tip.planned ? 'Prévue aujourd\'hui.' : tip.days == null ? 'Jamais faite.' : `Dernière fois il y a ${plural(tip.days, 'jour')}${tip.late ? `, <b>${muscleLabel(tip.late).toLowerCase()} en retard</b>` : ''}.`;
   }
   // Cinq semaines de séances, une colonne par jour de la semaine
   const wDates = new Set(store.userData.workouts.map((w) => w.date));
@@ -2484,6 +2574,8 @@ export function render(container) {
       <span class="oc-grid" aria-hidden="true">${cells.map((d) => `<i class="${wDates.has(d) ? 'on' : d > today ? 'off' : ''}"></i>`).join('')}</span>
       ${icons.chevron}
     </button>
+    <label class="settings-row wk-row"><span><span class="row-label">Semaine allégée</span><span class="row-sub">${deloadOn() ? `Jusqu'au ${fmtDateFull(store.userData.settings.deloadUntil)}` : 'Moitié moins de séries, 90 % des charges, 7 jours'}</span></span><span class="switch"><input type="checkbox" id="wk-deload" ${deloadOn() ? 'checked' : ''}><span class="slider"></span></span></label>
+    ${Object.keys(pausedExos()).filter((id) => pausedExos()[id] && exerciseLookup(id)).map((id) => `<div class="settings-row wk-row row-tap"><span><span class="row-label">${esc(exerciseLookup(id).name)}</span><span class="row-sub">Mis de côté</span></span><button type="button" class="btn btn-secondary btn-sm" data-back="${id}">Reprendre</button></div>`).join('')}
   </div>`);
   container.appendChild(root);
   root.prepend(pageHead({
@@ -2493,6 +2585,12 @@ export function render(container) {
   }));
 
   root.querySelector('#btn-start').addEventListener('click', () => { haptic(); openSession(rerender, session ? null : hero); });
+  root.querySelector('#wk-deload').addEventListener('change', (e) => {
+    store.saveUserData({ settings: { deloadUntil: e.target.checked ? todayISO(6) : '' } }); haptic(); rerender();
+  });
+  root.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => {
+    store.saveUserData({ settings: { pausedExos: { [b.dataset.back]: false } } }); haptic(); rerender();
+  }));
   root.querySelector('#btn-new-session').addEventListener('click', () => openStartSessionSheet(rerender));
   const first = root.querySelector('#btn-first-routine');
   if (first) first.addEventListener('click', () => openRoutineEditor(null, rerender));

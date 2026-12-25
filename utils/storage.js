@@ -97,7 +97,7 @@ function defaultUserData() {
     profile: { name: '', age: 25, weight: 75, height: 178, sex: 'M' },
     // Pas de poids cible : on choisit une PHASE (sèche / maintenance / prise),
     // on s'arrête quand on est satisfait de son physique, pas à un chiffre.
-    goal: { type: 'Prise de muscle' },
+    goal: { type: 'Prise de muscle' }, // + since : début de la phase, posé au chargement
     settings: {
       calorieGoal: 2500,
       calorieAuto: true,
@@ -111,6 +111,7 @@ function defaultUserData() {
       protMult: 2.2,
       fatMult: 1.0,
       waterGoal: 3,
+      trendDays: 7,
       stepsGoal: 10000,
       weeklySessionGoal: 4,
       fiberPer1000: 15,
@@ -259,6 +260,7 @@ class StorageManager {
       delete data.settings.exerciseBrand;
       delete data.settings.customBrands;
       migrateMuscleData(data);
+      if (!data.goal.since) data.goal.since = todayISO();
       return data;
     } catch (e) {
       console.error('Erreur chargement userData', e);
@@ -295,9 +297,10 @@ class StorageManager {
 
   // ---------- Helpers spécifiques ----------
 
-  addWeightLog(date, value) {
+  // off : pesée gardée sur la courbe mais mise de côté pour la tendance
+  addWeightLog(date, value, off = false) {
     this.userData.weights = this.userData.weights.filter((w) => w.date !== date);
-    this.userData.weights.push({ date, value });
+    this.userData.weights.push(off ? { date, value, off } : { date, value });
     this.userData.weights.sort((a, b) => a.date.localeCompare(b.date));
     // Une pesée antidatée ne remplace pas le poids actuel
     this.userData.profile.weight = this.userData.weights[this.userData.weights.length - 1].value;
@@ -313,7 +316,7 @@ class StorageManager {
     const last = this.userData.weights[this.userData.weights.length - 1];
     if (last) this.userData.profile.weight = last.value;
     this.persist();
-    return () => { if (old) this.addWeightLog(old.date, old.value); };
+    return () => { if (old) this.addWeightLog(old.date, old.value, old.off); };
   }
 
   // Retire le relevé de pas d'une date (et son objectif figé associé).
@@ -358,10 +361,14 @@ class StorageManager {
     const n = Math.max(1, Math.floor(days));
     const adj = Math.round(perDay); // kcal/jour à appliquer (signe déjà porté par perDay)
     const dayMs = 86400000;
-    for (let i = 1; i <= n; i++) {
+    // Un jour déjà ajusté pour un autre écart est sauté : les ajustements ne se
+    // cumulent pas, et chaque écart garde son compte juste.
+    for (let i = 1, left = n; left > 0; i++) {
       const d = new Date(Date.parse(sourceDate + 'T00:00:00Z') + i * dayMs).toISOString().slice(0, 10);
       if (!this.userData.nutrition.byDate[d]) this.userData.nutrition.byDate[d] = { meals: [] };
       const day = this.userData.nutrition.byDate[d];
+      if (day.smoothed) continue;
+      left--;
       // Objectif de base du jour : celui déjà figé, sinon l'objectif courant fourni.
       const base = (day.goal && day.goal.kcalGoal) ? day.goal : (liveGoalForDay || {});
       const baseKcal = base.kcalGoal || 0;
@@ -419,6 +426,12 @@ class StorageManager {
     }
     if (n) this.persist();
     return n;
+  }
+
+  addWater(date, ml) {
+    const day = this.userData.nutrition.byDate[date] || (this.userData.nutrition.byDate[date] = { meals: [] });
+    day.water = Math.max(0, (day.water || 0) + ml);
+    this.persist();
   }
 
   removeMeal(date, mealId) {

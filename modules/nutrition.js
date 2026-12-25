@@ -14,6 +14,7 @@ function foodMatches(f, nq) {
   const hay = normalizeStr(f.k ? `${f.n} ${f.k}` : f.n);
   return hay.includes(nq) || squash(hay).includes(squash(nq));
 }
+import { phaseOf, setPhase, nextPhase, daysSince, regulation, recipeLink, recipeFromLink } from '../utils/systeme.js';
 import { PRESET_RECIPES, presetToRecipe } from '../data/recipes.js';
 import { getViewDate } from '../utils/nav.js';
 
@@ -597,7 +598,7 @@ function openAddMealSheet(rerender, prefill = null) {
       </div>
     </div>
 
-
+    ${pf.onPick || pf.editId ? '' : '<p class="muted m-after" id="m-after"></p>'}
     <button class="btn btn-primary btn-block" id="m-add">${pf.editId ? icons.check + ' Enregistrer' : icons.plus + ' Ajouter'}</button>
   </div>`);
 
@@ -623,6 +624,8 @@ function openAddMealSheet(rerender, prefill = null) {
     const v = scale();
     form.querySelector('#m-kcal').textContent = `${calcKcal(v.prot, v.carbs, v.fat)} kcal`;
     form.querySelector('#m-macros').innerHTML = macroLine(v.prot, v.carbs, v.fat, v.fiber);
+    const after = form.querySelector('#m-after');
+    if (after) after.innerHTML = `Ta journée après l'ajout : <b class="num">${fmtInt(store.dayTotals(selectedDate).kcal + calcKcal(v.prot, v.carbs, v.fat))}</b> sur ${fmtInt(macroGoalsFor(selectedDate).kcalGoal)} kcal`;
   };
   ['#m-prot', '#m-carbs', '#m-fat', '#m-fiber', '#m-weight'].forEach((sel) => form.querySelector(sel).addEventListener('input', upd));
   upd();
@@ -689,6 +692,8 @@ function openAddMealSheet(rerender, prefill = null) {
 //   remaining < 0 → excès mangé (on retirera des calories les jours suivants)
 //   remaining > 0 → déficit    (on ajoutera des calories les jours suivants)
 // ============================================================
+const nDays = (n) => `${n} jour${n > 1 ? 's' : ''}`;
+const signedKcal = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmtInt(Math.abs(v))}`;
 function openSmoothingSheet(rerender, sourceDate, remaining) {
   const D = Math.round(remaining);            // écart signé (obj - consommé)
   const absD = Math.abs(D);
@@ -705,12 +710,12 @@ function openSmoothingSheet(rerender, sourceDate, remaining) {
       <div class="muted">${excess ? 'mangées en trop le' : 'manquantes le'} ${fmtDateShort(sourceDate)}</div>
     </div>
     ${existing ? `<div class="smooth-active">
-      <div class="smooth-active-h">${icons.check} Lissage en cours</div>
+      <div class="smooth-active-h">${icons.check} Régulation en cours</div>
       <div class="smooth-active-d">
-        ${existing.perDay > 0 ? '+' : ''}${existing.perDay} kcal/jour sur ${existing.days.length} jour(s),
+        ${signedKcal(existing.perDay)} kcal par jour sur ${nDays(existing.days.length)},
         du ${fmtDateShort(existing.days[0].date)} au ${fmtDateShort(existing.days[existing.days.length - 1].date)}.
       </div>
-      <button class="btn btn-danger btn-sm btn-block" id="sm-remove" style="margin-top:10px">${icons.trash} Supprimer ce lissage</button>
+      <button class="btn btn-danger btn-sm btn-block" id="sm-remove" style="margin-top:10px">${icons.trash} Laisser tomber cet écart</button>
     </div>` : ''}
     <p class="muted" style="font-size:0.82rem;line-height:1.5;margin:6px 0 14px">
       Répartis cet écart sur les prochains jours pour ${excess ? 'ne pas avoir à te priver d\'un coup' : 'ne pas avoir à te gaver d\'un coup'}.
@@ -719,10 +724,10 @@ function openSmoothingSheet(rerender, sourceDate, remaining) {
     <label class="field"><span>Nombre de jours</span>
       <input id="sm-days" type="number" inputmode="numeric" min="1" max="60" value="${recommended}"></label>
     <div class="smooth-preview" id="sm-preview"></div>
-    <button class="btn btn-primary btn-block" id="sm-apply" style="margin-top:14px">${icons.check} ${existing ? 'Mettre à jour' : 'Lisser'} sur <span id="sm-apply-n">${recommended}</span> jour(s)</button>
+    <button class="btn btn-primary btn-block" id="sm-apply" style="margin-top:14px">${icons.check} ${existing ? 'Mettre à jour' : 'Réguler'} sur <span id="sm-apply-n">${nDays(recommended)}</span></button>
   </div>`);
 
-  const sheet = openSheet({ title: 'Lisser les calories', content: form });
+  const sheet = openSheet({ title: 'Réguler l\'écart', content: form });
   const daysInput = form.querySelector('#sm-days');
   const preview = form.querySelector('#sm-preview');
   const applyN = form.querySelector('#sm-apply-n');
@@ -731,11 +736,11 @@ function openSmoothingSheet(rerender, sourceDate, remaining) {
     const n = Math.max(1, Math.min(60, parseInt(daysInput.value, 10) || 1));
     // Excès → on retire des calories (perDay négatif) ; déficit → on ajoute.
     const perDay = Math.round((excess ? -absD : absD) / n);
-    applyN.textContent = n;
+    applyN.textContent = nDays(n);
     preview.innerHTML = `
-      <div class="smooth-row"><span>Par jour</span><b class="${excess ? 'over' : 'under'}">${perDay > 0 ? '+' : ''}${perDay} kcal</b></div>
-      <div class="smooth-row"><span>Sur</span><b>${n} jour(s)</b></div>
-      <div class="smooth-row muted"><span>Total réparti</span><b>${perDay * n > 0 ? '+' : ''}${perDay * n} kcal</b></div>`;
+      <div class="smooth-row"><span>Par jour</span><b class="${excess ? 'over' : 'under'}">${signedKcal(perDay)} kcal</b></div>
+      <div class="smooth-row"><span>Sur</span><b>${nDays(n)}</b></div>
+      <div class="smooth-row muted"><span>Total réparti</span><b>${signedKcal(perDay * n)} kcal</b></div>`;
     return { n, perDay };
   };
   update();
@@ -749,12 +754,12 @@ function openSmoothingSheet(rerender, sourceDate, remaining) {
   if (removeBtn) {
     removeBtn.addEventListener('click', () => {
       confirmModal(
-        'Supprimer le lissage',
-        `Les ${existing.days.length} jour(s) concernés retrouveront leur objectif d'origine.`,
+        'Laisser tomber cet écart',
+        `${nDays(existing.days.length)} : l'objectif d'origine revient.`,
         () => {
           const n = store.removeCalorieSmoothing(sourceDate);
           haptic();
-          toast(`Lissage retiré sur ${n} jour(s)`, 'success');
+          toast(`Régulation retirée sur ${nDays(n)}`, 'success');
           sheet.close();
           rerender();
         },
@@ -765,13 +770,13 @@ function openSmoothingSheet(rerender, sourceDate, remaining) {
 
   form.querySelector('#sm-apply').addEventListener('click', () => {
     const { n, perDay } = update();
-    if (perDay === 0) { toast('Écart trop faible à lisser', 'error'); return; }
+    if (perDay === 0) { toast('Écart trop faible à réguler', 'error'); return; }
     // Un lissage existant est d'abord annulé : sans ça le nouveau s'ajouterait
     // au précédent et l'écart serait compté deux fois.
     if (existing) store.removeCalorieSmoothing(sourceDate);
     store.applyCalorieSmoothing(sourceDate, D, n, perDay, liveGoal);
     haptic();
-    toast(existing ? `Lissage mis à jour sur ${n} jour(s)` : `Écart lissé sur ${n} jour(s)`, 'success');
+    toast(existing ? `Régulation mise à jour sur ${nDays(n)}` : `Écart régulé sur ${nDays(n)}`, 'success');
     sheet.close();
     rerender();
   });
@@ -783,12 +788,31 @@ function openSmoothingSheet(rerender, sourceDate, remaining) {
 // ============================================================
 // RECETTES — sheet de gestion
 // ============================================================
+async function shareRecipe(r) {
+  const url = recipeLink(r);
+  try {
+    if (navigator.share) await navigator.share({ title: r.name, url });
+    else { await navigator.clipboard.writeText(url); toast('Lien copié', 'success'); }
+  } catch (e) { if (e.name !== 'AbortError') toast('Partage impossible', 'error'); }
+}
+// Recette reçue par un lien : toujours demandée avant d'être enregistrée
+export function receiveRecipe(text, onDone = () => {}) {
+  const r = recipeFromLink(text);
+  if (!r) return false;
+  confirmModal('Recette partagée', `Ajouter « ${esc(r.name)} » à tes recettes ?`, () => {
+    store.saveRecipe({ id: crypto.randomUUID(), ...r });
+    toast('Recette enregistrée', 'success');
+    onDone();
+  });
+  return true;
+}
 function openRecipesSheet(rerender) {
   const build = () => {
     const recipes = store.userData.recipes || [];
     const form = el(`<div>
       <button class="btn btn-primary btn-block" id="r-new" style="margin-bottom:14px">${icons.plus} Créer une recette</button>
       <div id="r-list">${recipes.length ? '' : '<div class="empty-state">Aucune recette.<br>Crée-en une avec le bouton ci-dessus.</div>'}</div>
+      <label class="field" style="margin-top:14px"><span>Lien reçu</span><input id="r-link" type="url" placeholder="Colle ici le lien d'une recette" autocomplete="off"></label>
     </div>`);
     const sheet = openSheet({ title: 'Mes recettes', content: form });
     const list = form.querySelector('#r-list');
@@ -802,10 +826,12 @@ function openRecipesSheet(rerender) {
           <div class="meal-macros">${calcKcal(r.prot, r.carbs, r.fat)} kcal&ensp;${macroLine(r.prot, r.carbs, r.fat, r.fiber)}${nIng}</div>
         </div>
         <div style="display:flex;gap:4px">
+          <button class="icon-btn" data-share aria-label="Partager la recette">${icons.link}</button>
           <button class="icon-btn" data-edit aria-label="Modifier">${icons.edit}</button>
         </div>
         </div>
       </div>`);
+      item.querySelector('[data-share]').addEventListener('click', () => shareRecipe(r));
       item.querySelector('[data-edit]').addEventListener('click', () => {
         sheet.close();
         openRecipeEditor(() => build(), r);
@@ -820,6 +846,11 @@ function openRecipesSheet(rerender) {
       list.appendChild(item);
     }
     attachSwipeToDelete(list, { rowSelector: '.recipe-row', contentSelector: '.swipe-content', collapse: false });
+    form.querySelector('#r-link').addEventListener('input', (e) => {
+      if (!e.target.value.trim()) return;
+      if (receiveRecipe(e.target.value, () => { sheet.close(); build(); })) e.target.value = '';
+      else toast('Ce lien ne contient pas de recette', 'error');
+    });
     form.querySelector('#r-new').addEventListener('click', () => {
       sheet.close();
       openRecipeEditor(() => build());
@@ -1593,8 +1624,9 @@ function fmtRate(kg) {
 // couleur), l'explication (msg) et, s'il y a lieu, un ajustement à proposer.
 // null tant qu'il n'y a pas assez de pesées.
 export function coachState() {
-  const w = store.userData.weights;
-  const currentW = w.length ? w[w.length - 1].value : store.userData.profile.weight;
+  const u = store.userData;
+  const w = u.weights;
+  const currentW = w.length ? w[w.length - 1].value : u.profile.weight;
   const ins = metabolicInsight({
     weights: w,
     intakeByDate: intakeByDateMap(),
@@ -1608,7 +1640,17 @@ export function coachState() {
   const rateStr = `${fmtRate(rate)} kg par semaine`;
   const abs = fmtNum(Math.abs(rate).toFixed(2));
   const down = ins.direction === 'down';
-  const out = { ins, rateStr, tone: 'good', say: '', msg: '', delta: ins.suggestedDelta, maint: null };
+  const out = { ins, rateStr, tone: 'good', say: '', msg: '', delta: ins.suggestedDelta, maint: null, steps: null, next: null };
+  out.next = nextPhase(u.goal.type, daysSince(u.goal.since), Math.abs(rate) < ins.stallThreshold);
+  // Les pas sont l'autre levier : en déficit quand le poids stagne, et avant la
+  // sèche tant que l'objectif actuel est tenu.
+  const goalSteps = u.settings.stepsGoal || 10000;
+  if (u.goal.type === 'Perte de poids' && ins.suggestedDelta < 0) out.steps = Math.min(20000, goalSteps + 2000);
+  else if (u.goal.type === 'Pré-préparation' && (daysSince((u.settings.lastCalorieAdjust || {}).date) ?? 99) >= 7) {
+    const done = Array.from({ length: 7 }, (_, i) => u.steps.byDate[todayISO(-1 - i)]).filter((v) => v != null);
+    if (done.length >= 4 && done.reduce((a, b) => a + b, 0) / done.length >= goalSteps * 0.95) out.steps = Math.min(15000, goalSteps + 1000);
+  }
+  if (out.steps <= goalSteps) out.steps = null;
   if (ins.status === 'on_track') {
     out.say = down ? 'Ton poids <b class="up">baisse</b> au bon rythme.' : 'Ton poids <b class="up">monte</b> au bon rythme.';
     out.msg = down ? `Tu perds ${abs} kg par semaine. Ne change rien.` : `Tu prends ${abs} kg par semaine. Ne change rien.`;
@@ -1621,11 +1663,18 @@ export function coachState() {
     out.say = down ? 'Ton poids <b class="warn">remonte</b>.' : 'Ton poids <b class="warn">redescend</b>.';
     out.msg = `${rateStr}. ${down ? 'Il faut repasser en déficit.' : 'Il faut repasser en surplus.'}`;
   } else if (ins.status === 'cooldown') {
-    const rest = Math.max(1, 10 - ins.daysSinceAdjust);
+    const rest = Math.max(1, (ins.direction === 'reverse' ? 7 : 10) - ins.daysSinceAdjust);
     out.tone = 'neutral';
     out.say = 'Ajustement récent, <b>on observe</b>.';
     out.msg = `Prochain bilan dans ${rest} jour${rest > 1 ? 's' : ''}, le temps que ton poids réponde.`;
-  } else { // maintenance ou recomposition
+  } else if (ins.status === 'reverse_step') {
+    out.say = 'Ton poids <b class="up">tient</b>, monte d\'un palier.';
+    out.msg = `${rateStr}. 100 kcal de plus, puis on observe une semaine.`;
+  } else if (ins.status === 'reverse_hold') {
+    out.tone = 'warn';
+    out.say = 'Ton poids <b class="warn">monte</b>, garde ce palier.';
+    out.msg = `${rateStr}. Le palier suivant viendra quand il tiendra.`;
+  } else { // phases où le poids doit tenir
     const still = Math.abs(rate) < ins.stallThreshold;
     out.say = still ? 'Ton poids est <b class="up">stable</b>.' : `Ton poids <b class="warn">${rate > 0 ? 'monte' : 'descend'}</b> doucement.`;
     out.msg = still ? `${rateStr}, tu es à ta maintenance.` : `${rateStr}. Ajuste si tu veux le stabiliser.`;
@@ -1644,19 +1693,26 @@ export function renderCoachCard(rerender) {
   const mean = (l) => (l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : null);
   const past = Array.from({ length: 14 }, (_, i) => todayISO(-1 - i));
   const steps = mean(past.map((d) => u.steps.byDate[d]).filter((v) => v != null));
-  const ws = u.weights.filter((w) => w.date > todayISO(-14));
+  const ws = u.weights.filter((w) => w.date > todayISO(-14) && !w.off);
+  const reg = regulation();
+  const inPhase = daysSince(u.goal.since);
   const row = (name, cls, val, sub) => `<div class="phase-row"><span>${name}</span><span class="phase-v"><b class="num ${cls}">${val}</b> ${sub}</span></div>`;
   const target = st.delta ? Math.round((goal + st.delta) / 10) * 10 : st.maint;
   const card = el(`<div class="coach-card coach-${st.tone}">
     <div class="phase-rows">
+      <div class="phase-row"><span>Phase</span><span class="phase-v"><b class="num ph">${phaseOf(u.goal.type).t}</b>${inPhase ? ` jour ${inPhase + 1}` : ''}</span></div>
       ${steps == null ? '' : row('Pas', 'c-steps', fmtInt(steps), `sur ${fmtInt(u.settings.stepsGoal || 10000)}`)}
       ${st.ins.avgIntake == null ? '' : row('Calories', 'c-kcal', fmtInt(st.ins.avgIntake), `sur ${fmtInt(goal)} kcal`)}
       ${row('Poids', st.tone === 'warn' ? 'warn' : 'up', fmtNum(ws[ws.length - 1].value), `kg, contre ${fmtNum(ws[0].value)}`)}
+      ${reg ? row('Écarts', 'c-kcal', `${signedKcal(reg.left)}`, `kcal, soldé le ${fmtDateShort(reg.until)}`) : ''}
     </div>
     <p class="say big">${st.say}</p>
     <p class="say small coach-msg">${st.msg}${st.ins.maintenanceEst ? ` Ta maintenance ${u.settings.calorieAuto ? 'mesurée' : 'estimée'} : <b>${fmtInt(st.ins.maintenanceEst)} kcal</b>.` : ''}</p>
     ${target ? `<div class="proposal"><span>Je te propose</span><b class="num c-kcal">${fmtInt(target)}</b><small>kcal par jour, au lieu de ${fmtInt(goal)}</small></div>
       <button class="btn btn-cream btn-block coach-btn">Passer à ${fmtInt(target)} kcal</button>` : ''}
+    ${st.steps ? `<button class="btn btn-secondary btn-block coach-steps">${target ? 'Ou passer' : 'Passer'} à ${fmtInt(st.steps)} pas</button>` : ''}
+    ${st.next ? `<div class="proposal next-phase"><span>Phase suivante</span><b class="num">${phaseOf(st.next.v).t}</b><small>${st.next.why}</small></div>
+      <button class="btn btn-secondary btn-block coach-next">Commencer cette phase</button>` : ''}
   </div>`);
   const btn = card.querySelector('.coach-btn');
   if (btn) btn.addEventListener('click', () => {
@@ -1665,7 +1721,29 @@ export function renderCoachCard(rerender) {
     toast(`Objectif calé sur ${fmtInt(macroGoals().kcalGoal)} kcal`, 'success');
     rerender();
   });
+  const stepsBtn = card.querySelector('.coach-steps');
+  if (stepsBtn) stepsBtn.addEventListener('click', () => {
+    // Même délai d'observation que pour un palier de calories
+    store.saveUserData({ settings: { stepsGoal: st.steps, lastCalorieAdjust: { date: todayISO(), delta: 0 } } });
+    haptic();
+    toast(`Objectif calé sur ${fmtInt(st.steps)} pas`, 'success');
+    rerender();
+  });
+  const nextBtn = card.querySelector('.coach-next');
+  if (nextBtn) nextBtn.addEventListener('click', () => { setPhase(st.next.v); haptic(); rerender(); });
   return card;
+}
+
+// Dernier dépassement des trois jours passés que l'on n'a ni régulé ni laissé
+function pendingGap() {
+  for (let ago = 1; ago <= 3; ago++) {
+    const date = todayISO(-ago);
+    const day = store.userData.nutrition.byDate[date];
+    if (!day || !day.meals.length || day.gapOff || store.findCalorieSmoothing(date)) continue;
+    const over = Math.round(store.dayTotals(date).kcal - macroGoalsFor(date).kcalGoal);
+    if (over > 100) return { date, ago, over };
+  }
+  return null;
 }
 
 const offerUndo = (undo, rerender) => toast('Repas supprimé', 'info', { label: 'Annuler', onClick: () => { undo(); rerender(); } });
@@ -1693,6 +1771,10 @@ export function render(container, opts = {}) {
   // Il « manque » toujours des calories en cours de journée : le lissage d'un
   // déficit n'est proposé que le soir ou sur un jour passé.
   const canSmooth = remaining < -100 || (remaining > 100 && (selectedDate < todayISO() || new Date().getHours() >= 20));
+  const gap = selectedDate === todayISO() ? pendingGap() : null;
+  const reg = selectedDate === todayISO() ? regulation() : null;
+  const water = (day && day.water) || 0;
+  const waterGoal = (store.userData.settings.waterGoal || 3) * 1000;
   const fadeEmpty = !meals.length && lastShown.date === selectedDate && lastShown.n > 0;
   if (!keptList) lastShown = { date: selectedDate, n: meals.length };
 
@@ -1715,11 +1797,13 @@ export function render(container, opts = {}) {
           </div>`).join('')}
         </div>
         ${day && day.smoothed ? `<button class="smooth-note" id="btn-smooth-note">
-          <span>Objectif ajusté de <b>${day.smoothed.delta > 0 ? '+' : ''}${day.smoothed.delta} kcal</b>, lissage du ${fmtDateShort(day.smoothed.from)}</span>${icons.chevron}
+          <span>Objectif ajusté de <b>${signedKcal(day.smoothed.delta)} kcal</b>, ${reg ? `soldé le ${fmtDateShort(reg.until)}` : `écart du ${fmtDateShort(day.smoothed.from)}`}</span>${icons.chevron}
         </button>` : ''}
+        ${gap ? `<div class="gap-ask"><p><b class="num">${fmtInt(gap.over)} kcal</b> au dessus ${gap.ago === 1 ? 'hier' : `le ${fmtDateShort(gap.date)}`}</p>
+          <button class="btn btn-secondary btn-sm" id="gap-drop">Laisser</button><button class="btn btn-cream btn-sm" id="gap-go">Réguler</button></div>` : ''}
         <div class="band-actions">
           <button class="btn btn-ghost btn-sm" id="btn-macro-goals">${icons.edit} Objectifs</button>
-          ${canSmooth ? `<button class="btn btn-ghost btn-sm" id="btn-smooth">${icons.swap} Lisser l'écart</button>` : ''}
+          ${canSmooth && !gap ? `<button class="btn btn-ghost btn-sm" id="btn-smooth">${icons.swap} Réguler l'écart</button>` : ''}
         </div>
       </section>
 
@@ -1731,6 +1815,8 @@ export function render(container, opts = {}) {
 
       <h2 class="sec-h">Nutriments</h2>
       <div class="nutri c-f"><span>Fibres</span><b class="num">${fmtNum(Math.round(totals.fiber * 10) / 10)}</b><small>/ ${fiberGoal} g</small>${gaugeBar(totals.fiber, fiberGoal)}</div>
+      <div class="nutri c-w"><span>Eau</span><b class="num">${fmtNum(water / 1000)}</b><small>/ ${fmtNum(waterGoal / 1000)} L</small>${gaugeBar(water, waterGoal)}
+        <div class="water-btns"><button class="btn btn-secondary btn-sm" data-ml="-250" ${water ? '' : 'disabled'}>Retirer 25 cl</button><button class="btn btn-secondary btn-sm" data-ml="250">Ajouter 25 cl</button></div></div>
     </div>`));
 
   const list = container.querySelector('#meal-list');
@@ -1856,6 +1942,14 @@ export function render(container, opts = {}) {
   container.querySelector('#btn-food').addEventListener('click', openFood);
   container.querySelector('#btn-add-meal').addEventListener('click', openFood);
   container.querySelector('#btn-scan').addEventListener('click', () => openBarcodeSheet(currentRerender));
+  container.querySelector('.water-btns').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    store.addWater(selectedDate, +b.dataset.ml); haptic(); rerender();
+  });
+  if (gap) {
+    container.querySelector('#gap-go').addEventListener('click', () => openSmoothingSheet(rerender, gap.date, -gap.over));
+    container.querySelector('#gap-drop').addEventListener('click', () => { store.userData.nutrition.byDate[gap.date].gapOff = true; store.persist(); rerender(); });
+  }
   const smoothBtn = container.querySelector('#btn-smooth');
   if (smoothBtn) smoothBtn.addEventListener('click', () => openSmoothingSheet(rerender, selectedDate, remaining));
   // Depuis un jour AJUSTÉ, on remonte au jour source pour gérer le lissage.

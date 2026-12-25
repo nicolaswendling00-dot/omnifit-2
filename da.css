@@ -20,6 +20,8 @@ b, strong { font-weight: 700; }
 .c-g { --c: var(--mac-g); }
 .c-l { --c: var(--mac-l); }
 .c-f { --c: var(--mac-f); }
+.c-w { --c: #62B8E8; }
+.palette-light .c-w { --c: #0C6A9E; }
 b.c-steps, b.c-kcal, b.c-p, b.c-g, b.c-l { color: var(--c); }
 .num { font-weight: 800; letter-spacing: -0.02em; }
 
@@ -176,7 +178,7 @@ input[type="text"], input[type="number"], input[type="date"], select, textarea {
 #page-home { overflow: hidden; }
 .home { display: flex; flex-direction: column; height: 100%; }
 .home-top { display: flex; align-items: center; gap: 10px; min-height: 44px; }
-.logo { width: 46px; height: 34px; margin-right: auto; }
+.logo { width: 42px; aspect-ratio: 400 / 347; margin-right: auto; background: currentColor; -webkit-mask: url('./assets/logo.png') center / contain no-repeat; mask: url('./assets/logo.png') center / contain no-repeat; }
 .streak { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--flame); font: inherit; cursor: pointer; }
 .streak svg { width: 22px; height: 22px; }
 .streak b { font-size: 1.5rem; font-weight: 900; }
@@ -425,7 +427,7 @@ body[data-page="2"] #mini-session { display: none; }
 
 /* ---------- Lancement ---------- */
 #splash { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #0C0C0B url('./assets/grain.png') 0 0 / 128px 128px; transition: transform .55s cubic-bezier(.7, 0, .2, 1); will-change: transform; }
-.sp-logo { width: min(40vw, 170px); height: auto; }
+.sp-logo { width: min(40vw, 170px); margin: 0; color: #F5EFE6; }
 .sp-name { color: #F5EFE6; font-size: 1.7rem; font-weight: 900; font-stretch: 125%; letter-spacing: -0.02em; text-transform: uppercase; }
 #splash.open { transform: translate3d(0, -100%, 0); pointer-events: none; }
 
@@ -444,3 +446,36 @@ body[data-page="2"] #mini-session { display: none; }
 
 /* Le repos s'affiche au dessus du bouton : le tableau ne bouge plus sous le doigt */
 .s-foot .rest-topbar { max-width: 640px; margin: 0 auto 10px; }
+
+/* ---------- Système Fluide ---------- */
+.home-weight .w-trend { position: absolute; left: 0; top: 100%; margin-top: -8px; font-size: 0.78rem; }
+.home-band { padding-bottom: 22px; }
+.nutri + .nutri { margin-top: 22px; }
+.water-btns { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.water-btns .btn { min-height: 44px; }
+.gap-ask { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; margin-top: 16px; }
+.gap-ask p { margin: 0; font-size: 0.9rem; }
+.gap-ask .btn { min-height: 44px; }
+.m-after { margin: 14px 0; font-size: 0.86rem; }
+.m-after b { color: var(--text); }
+.trend-pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; font-size: 0.9rem; font-weight: 500; }
+.trend-pick .segment { flex: 0 1 230px; }
+.w-off { margin-left: 8px; font-weight: 300; color: var(--text-2); }
+.coach-card .btn + .btn, .coach-card .next-phase { margin-top: 10px; }
+.next-phase b { font-size: 1.7rem; letter-spacing: -0.02em; }
+.wk-row { padding: 14px 2px 0; }
+.wk-row .row-sub { display: block; }
+.rir { display: block; font-size: 0.68rem; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.ed-set-v .rir, .wd-set-v .rir { display: inline; }
+.rir-bar { display: flex; align-items: center; gap: 6px; max-width: 640px; margin: 0 auto 10px; font-size: 0.86rem; }
+.rir-bar[hidden] { display: none; }
+.rir-bar span { flex: 1; }
+.rir-bar.in-sheet { margin: 18px 0 0; }
+.rir-bar button, .day-chips button { min-width: 44px; min-height: 44px; border: 0; border-radius: 12px; background: var(--surface-3); color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
+.rir-bar button[aria-pressed="true"], .day-chips button[aria-pressed="true"] { background: var(--cream); color: var(--on-cream); }
+.day-chips { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.day-chips button { min-width: 0; }
+.hold-btn { margin-top: 10px; }
+.session-overlay:has(.rest-topbar.active) { padding-bottom: calc(240px + var(--safe-b)); }
+.settings .row-sub a { color: var(--text); }
+.phase-v .ph { color: var(--text); font-size: 1.05rem; }
