@@ -527,7 +527,7 @@ body[data-page="2"] #mini-session { display: none; }
 .title-pick:focus-within { outline: 2px solid var(--text); outline-offset: -2px; }
 
 /* Aliments à ajouter */
-#fs-tabs, #fs-rsrc { margin-bottom: 0; }
+#fs-tabs, .fs-rsrc { margin-bottom: 0; }
 #fs-search { margin: 12px 0; }
 .fs-rsrc { border-top: 1px solid var(--bg); }
 .fs-list-fixed { height: 56vh; padding-bottom: 72px; }

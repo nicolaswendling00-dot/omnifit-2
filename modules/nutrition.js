@@ -5,6 +5,7 @@ import { el, esc, icons, openSheet, openModal, toast, confirmModal, fmtDateShort
 import { startCameraStream, captureFrame, decodeBarcodeFromFile } from '../utils/barcode.js';
 import { fetchProductByBarcode } from '../utils/openfoodfacts.js';
 import { FOODS } from '../data/foods.js';
+import { ENSEIGNES, PLATS } from '../data/enseignes.js';
 
 // Un aliment de la base correspond à la recherche si son nom OU ses mots-clés
 // la contiennent ; on compare aussi sans espaces ni tirets (« redbull »,
@@ -191,6 +192,8 @@ function openNutritionStats() {
 function findRecipe(id) {
   const mine = (store.userData.recipes || []).find((r) => r.id === id);
   if (mine) return mine;
+  const plat = PLATS.find((p) => p.id === id);
+  if (plat) return plat;
   const preset = PRESET_RECIPES.find((r) => r.id === id);
   return preset ? presetToRecipe(preset) : null;
 }
@@ -1213,13 +1216,13 @@ function openRecipeAddSheet(rerender, recipe, getCat, setCat, opts = {}) {
       <div class="ra-ing">
         <span class="ra-ing-name">${esc(i.name)}${i.weight ? ` <span class="muted">(${i.weight} g)</span>` : ''}</span>
         <span class="muted">${calcKcal(i.prot, i.carbs, i.fat)} kcal</span>
-      </div>`).join('')}</div>` : '<div class="muted" style="font-size:0.8rem;margin-bottom:8px">Sans détail d\'ingrédients</div>'}
-    <label class="field ra-mult"><span>Multiplicateur (portions)</span>
+      </div>`).join('')}</div>` : recipe.brand ? '' : '<div class="muted" style="font-size:0.8rem;margin-bottom:8px">Sans détail d\'ingrédients</div>'}
+    <label class="field ra-mult"><span>${recipe.brand ? 'Nombre' : 'Multiplicateur (portions)'}</span>
       <input id="ra-mult" type="number" inputmode="decimal" min="0.1" step="0.5" value="${mult}"></label>
     <div class="ra-totals" id="ra-totals"></div>
     <button class="btn btn-primary btn-block" id="ra-add" style="margin-top:14px">${editing ? icons.check + ' Enregistrer' : icons.plus + ' Ajouter'}</button>
   </div>`);
-  const sheet = openSheet({ title: editing ? 'Modifier la recette' : 'Ajouter la recette', content: form });
+  const sheet = openSheet({ title: recipe.brand ? 'Quantité' : editing ? 'Modifier la recette' : 'Ajouter la recette', content: form });
 
   const round = (v) => Math.round((v || 0) * 10) / 10;
   const scaled = () => ({
@@ -1261,7 +1264,7 @@ function openRecipeAddSheet(rerender, recipe, getCat, setCat, opts = {}) {
     };
     if (editing) {
       store.updateMeal(selectedDate, opts.editMealId, payload);
-      toast('Recette mise à jour', 'success');
+      toast(recipe.brand ? 'Quantité mise à jour' : 'Recette mise à jour', 'success');
     } else {
       store.addNutritionLog(selectedDate, payload);
       toast(`${recipe.name} ajouté à ${cat}`, 'success');
@@ -1298,7 +1301,8 @@ export function mealCombos(date, cat) {
 function openFoodSearchSheet(rerender, opts = {}) {
   const onPick = opts.onPick || null;         // mode "composer une recette" si défini
   const includeRecipes = opts.includeRecipes !== false && !onPick; // pas de recettes dans une recette
-  let tab = 'history';                          // history | all | recipes
+  let tab = 'history';                          // history | all | recipes | brands
+  let brand = ENSEIGNES[0].brand;               // onglet Enseignes
   let recipeSource = 'mine';                    // mine | preset (onglet Recettes)
   let query = '';
   let cat = opts.mealDefault || lastMealType(); // repas ciblé (mode repas)
@@ -1306,7 +1310,8 @@ function openFoodSearchSheet(rerender, opts = {}) {
   const tabsHtml = `
     <button data-tab="history" class="active">Historique</button>
     <button data-tab="all">Tous</button>
-    ${includeRecipes ? '<button data-tab="recipes">Recettes</button>' : ''}`;
+    ${includeRecipes ? '<button data-tab="recipes">Recettes</button>' : ''}
+    <button data-tab="brands">Enseignes</button>`;
 
   const form = el(`<div>
     <div class="segment" id="fs-tabs">${tabsHtml}</div>
@@ -1314,6 +1319,7 @@ function openFoodSearchSheet(rerender, opts = {}) {
       <button data-src="mine" class="active">Mes recettes</button>
       <button data-src="preset">Préenregistrées</button>
     </div>
+    <div class="segment fs-rsrc" id="fs-brand" style="display:none">${ENSEIGNES.map((e) => `<button data-brand="${esc(e.brand)}"${e.brand === brand ? ' class="active"' : ''}>${esc(e.brand)}</button>`).join('')}</div>
     <input id="fs-search" type="text" placeholder="Rechercher" aria-label="Rechercher un aliment" autocomplete="off" class="field-input-solo">
     <div id="fs-list" class="fs-list-fixed"></div>
     <div class="fs-float">
@@ -1394,18 +1400,28 @@ function openFoodSearchSheet(rerender, opts = {}) {
     }
   };
 
+  // Une ligne de l'historique. Recettes et plats d'enseigne n'ont pas de valeurs
+  // pour 100 g : on remet la même portion, avec son lien vers la recette.
+  const rowHistory = (e) => {
+    if (e.fromRecipe) {
+      const item = addRow({ name: e.name, sub: 'Même portion', prot: e.prot, carbs: e.carbs, fat: e.fat });
+      item.addEventListener('click', () => {
+        if (onPick) { pickRecipeAsFood(e, item); return; }
+        addPortion({ id: e.fromRecipe, name: e.baseName || e.name, prot: e.prot, carbs: e.carbs, fat: e.fat, fiber: e.fiber }, item, e.recipeMult || 1, e.name);
+      });
+      return item;
+    }
+    const w = e.weight || 100;
+    return rowFood(e.baseName || e.name || 'Aliment', e.per100 || { prot: e.prot, carbs: e.carbs, fat: e.fat, fiber: e.fiber }, w, `${w} g, comme la dernière fois`, addDirect);
+  };
+
   const drawHistory = (nq) => {
     const entries = store.nutritionEntryHistory();
     const filtered = nq ? entries.filter((e) => normalizeStr(e.baseName || e.name || '').includes(nq)) : entries;
     if (!filtered.length) { list.innerHTML = `<div class="empty-state">${nq ? 'Aucun résultat' : 'Aucune entrée pour le moment.'}</div>`; return; }
     list.innerHTML = '';
     if (!onPick) drawCombos();
-    for (const e of filtered.slice(0, 200)) {
-      const p100 = e.per100 || { prot: e.prot, carbs: e.carbs, fat: e.fat, fiber: e.fiber };
-      const name = e.baseName || e.name || 'Aliment';
-      const weight = e.weight || 100;
-      list.appendChild(rowFood(name, p100, weight, `${weight} g, comme la dernière fois`, addDirect));
-    }
+    for (const e of filtered.slice(0, 200)) list.appendChild(rowHistory(e));
   };
 
   const drawAll = (nq) => {
@@ -1419,18 +1435,18 @@ function openFoodSearchSheet(rerender, opts = {}) {
     }
   };
 
-  // Ajout d'une recette en UN CLIC, sans passer par le menu multiplicateur.
+  // Ajout d'une portion en UN CLIC, sans passer par le menu multiplicateur.
   // Le repas garde `fromRecipe` : le retoucher rouvre le menu avec le
   // multiplicateur, pour ajuster la portion après coup.
-  const addRecipeDirect = (recipe, srcEl) => {
+  const addPortion = (recipe, srcEl, mult = 1, label = recipe.name) => {
     const prot = recipe.prot || 0; const carbs = recipe.carbs || 0;
     const fat = recipe.fat || 0; const fiber = recipe.fiber || 0;
     const goalMetBefore = nutritionGoalMet(selectedDate);
     store.addNutritionLog(selectedDate, {
-      name: recipe.name, baseName: recipe.name, meal: cat,
+      name: label, baseName: recipe.name, meal: cat,
       prot, carbs, fat, fiber, kcal: calcKcal(prot, carbs, fat),
       per100: { prot: 0, carbs: 0, fat: 0, fiber: 0 }, weight: 0,
-      fromRecipe: recipe.id, recipeMult: 1,
+      fromRecipe: recipe.id, recipeMult: mult,
     });
     rememberMealType(cat);
     flashAdded(srcEl);
@@ -1495,6 +1511,23 @@ function openFoodSearchSheet(rerender, opts = {}) {
     }
   };
 
+  // Plats d'enseigne : un toucher ajoute une unité. Toucher ensuite le plat dans
+  // le repas permet d'en changer la quantité.
+  const rowPlat = (p, searching) => rowRecipe({ ...p, name: p.n }, `${searching ? `${p.brand}, ` : ''}${p.weight ? `${p.weight} g` : 'une portion'}`, (r, item) => {
+    if (!onPick) { addPortion(p, item); return; }
+    const w = p.weight || 100; const c = 100 / w;
+    onPick({ name: p.name, per100: { prot: p.prot * c, carbs: p.carbs * c, fat: p.fat * c, fiber: p.fiber * c }, weight: w });
+    flashAdded(item);
+    haptic();
+  });
+
+  const drawBrands = () => {
+    const e = ENSEIGNES.find((x) => x.brand === brand);
+    list.innerHTML = '';
+    for (const p of e.items) list.appendChild(rowPlat(p));
+    list.appendChild(el(`<div class="empty-state fs-source">${esc(e.source)}</div>`));
+  };
+
   const drawRecipes = (nq) => {
     if (recipeSource === 'preset') drawPresetRecipes(nq);
     else drawMyRecipes(nq);
@@ -1518,13 +1551,7 @@ function openFoodSearchSheet(rerender, opts = {}) {
     const hist = store.nutritionEntryHistory()
       .filter((e) => normalizeStr(e.baseName || e.name || '').includes(nq))
       .slice(0, 40)
-      .map((e) => rowFood(
-        e.baseName || e.name || 'Aliment',
-        e.per100 || { prot: e.prot, carbs: e.carbs, fat: e.fat, fiber: e.fiber },
-        e.weight || 100,
-        `${e.weight || 100} g, comme la dernière fois`,
-        addDirect,
-      ));
+      .map(rowHistory);
     section('Historique', hist);
 
     // Base d'aliments
@@ -1534,6 +1561,12 @@ function openFoodSearchSheet(rerender, opts = {}) {
       .slice(0, 60)
       .map((f) => rowFood(f.n, { prot: f.p, carbs: f.g, fat: f.f, fiber: f.fb || 0 }, 100, ''));
     section('Aliments', foods);
+
+    // « frites kfc » : à défaut de l'expression exacte, tous les mots
+    const exact = PLATS.filter((p) => foodMatches(p, nq));
+    const words = nq.split(/\s+/);
+    const plats = exact.length ? exact : PLATS.filter((p) => words.every((w) => foodMatches(p, w)));
+    section('Enseignes', plats.map((p) => rowPlat(p, true)));
 
     if (includeRecipes) {
       const mine = (store.userData.recipes || [])
@@ -1556,15 +1589,18 @@ function openFoodSearchSheet(rerender, opts = {}) {
 
   // Le sélecteur de source n'a de sens que dans l'onglet Recettes, sans recherche.
   const srcSeg = form.querySelector('#fs-rsrc');
+  const brandSeg = form.querySelector('#fs-brand');
   const draw = () => {
     // Recherche insensible aux accents : « pho » doit trouver « Phở bò ».
     const nq = normalizeStr(query.trim());
     const searching = nq.length > 0;
     srcSeg.style.display = (!searching && tab === 'recipes') ? '' : 'none';
+    brandSeg.style.display = (!searching && tab === 'brands') ? '' : 'none';
     form.querySelector('#fs-tabs').style.opacity = searching ? '0.45' : '';
     if (searching) { drawSearchEverywhere(nq); return; }
     if (tab === 'history') drawHistory(nq);
     else if (tab === 'all') drawAll(nq);
+    else if (tab === 'brands') drawBrands();
     else drawRecipes(nq);
   };
   draw();
@@ -1577,7 +1613,16 @@ function openFoodSearchSheet(rerender, opts = {}) {
     haptic();
   });
 
-  form.querySelector('#fs-search').addEventListener('input', (e) => { query = e.target.value; draw(); });
+  brandSeg.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    brand = b.dataset.brand;
+    brandSeg.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
+    draw();
+    list.scrollTop = 0;
+    haptic();
+  });
+
+  form.querySelector('#fs-search').addEventListener('input', (e) => { query = e.target.value; draw(); list.scrollTop = 0; });
   form.querySelector('#fs-tabs').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     tab = b.dataset.tab;

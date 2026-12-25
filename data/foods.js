@@ -412,13 +412,7 @@ export const FOODS = [
   { n: 'Sauce barbecue', c: 'Snacks & marques', p: 1, g: 40, f: 0.3, fb: 0.5, k: 'bbq' },
   { n: 'Sauce algérienne / samouraï', c: 'Snacks & marques', p: 1, g: 9, f: 50, fb: 0.5, k: 'samourai sauce kebab' },
   // ---- Fast-food (pour 100 g ; un burger pèse 120 à 270 g) ----
-  { n: 'Big Mac (McDonald\'s)', c: 'Fast-food', p: 12, g: 20, f: 11, fb: 1.5, k: 'mcdo mcdonalds bigmac burger' },
-  { n: 'Cheeseburger (McDonald\'s)', c: 'Fast-food', p: 13, g: 26, f: 10, fb: 1.5, k: 'mcdo mcdonalds burger' },
-  { n: 'McChicken (McDonald\'s)', c: 'Fast-food', p: 10.5, g: 25, f: 11, fb: 1.7, k: 'mcdo mcdonalds burger poulet' },
-  { n: 'Chicken McNuggets', c: 'Fast-food', p: 15, g: 16, f: 14, fb: 1, k: 'mcdo mcdonalds nuggets' },
-  { n: 'Frites (McDonald\'s)', c: 'Fast-food', p: 3.4, g: 39, f: 15, fb: 3.6, k: 'mcdo mcdonalds' },
   { n: 'Whopper (Burger King)', c: 'Fast-food', p: 10, g: 19, f: 13, fb: 1.5, k: 'bk burger' },
-  { n: 'Tenders (KFC)', c: 'Fast-food', p: 19, g: 12, f: 13, fb: 0.5, k: 'kfc poulet pane' },
   { n: 'Kebab (sandwich)', c: 'Fast-food', p: 11, g: 22, f: 11, fb: 1.5, k: 'doner grec' },
   { n: 'Tacos français (poulet)', c: 'Fast-food', p: 10, g: 22, f: 13, fb: 1, k: 'otacos' },
   { n: 'Burger maison / brasserie', c: 'Fast-food', p: 13, g: 20, f: 13, fb: 1.5, k: 'hamburger' },

@@ -162,7 +162,7 @@ pages.nutrition.querySelector('#btn-food').click();
 const fsSheet = document.querySelector('.sheet');
 assert(() => fsSheet.querySelector('#fs-search') && fsSheet.querySelector('#fs-quick'), 'Loupe : recherche + flamme (ajout rapide)');
 const fsTabs = [...fsSheet.querySelectorAll('#fs-tabs button')].map((b) => b.dataset.tab).join(',');
-assert(() => fsTabs === 'history,all,recipes', 'Loupe : onglets Historique/Tous/Recettes');
+assert(() => fsTabs === 'history,all,recipes,brands', 'Loupe : onglets Historique/Tous/Recettes/Enseignes');
 assert(() => fsSheet.querySelector('#fs-tabs button.active').dataset.tab === 'history', 'Loupe : Historique par défaut');
 // flamme -> ouvre l'éditeur repas (ajout rapide)
 fsSheet.querySelector('#fs-quick').click();
@@ -328,6 +328,36 @@ console.log('== v6.8 : aliments de marque, scan sans autorisation ==');
   assert(() => fm.FOODS.find((f) => f.n === 'Monster Ultra (zéro sucre)').g < 1, 'Aliments : Monster Ultra quasi sans sucre');
   assert(() => fm.FOOD_CATEGORIES.includes('Fast-food') && fm.FOOD_CATEGORIES.includes('Snacks & marques'), 'Aliments : nouvelles categories');
   const nm = new Set(); assert(fm.FOODS.every((f) => !nm.has(f.n) && nm.add(f.n)), 'Aliments : pas de doublon de nom');
+
+  // v2.3 : plats des enseignes
+  {
+    const { ENSEIGNES, PLATS } = await import('./data/enseignes.js');
+    const bad = PLATS.filter((p) => { const c = 4 * p.prot + 4 * p.carbs + 9 * p.fat; return Math.min(Math.abs(c - p.kcal), Math.abs(c + 2 * p.fiber - p.kcal)) > Math.max(12, p.kcal * 0.05); });
+    assert(() => PLATS.length > 150 && !bad.length, `Enseignes : macros coherentes avec les kcal publiees (${bad.map((p) => p.name)})`);
+    assert(() => new Set(PLATS.map((p) => p.id)).size === PLATS.length, 'Enseignes : pas de doublon');
+    const day = () => Object.values(store.userData.nutrition.byDate).flatMap((d) => d.meals || []);
+    const open = () => { clearOverlays(); pages.nutrition.querySelector('#btn-food').click(); return [...document.querySelectorAll('.sheet')].pop(); };
+    const rowOf = (s, re) => [...s.querySelectorAll('#fs-list .hist-item')].find((i) => re.test(i.textContent));
+    let s = open();
+    s.querySelector('#fs-tabs button[data-tab="brands"]').click();
+    assert(() => s.querySelectorAll('#fs-brand button').length === ENSEIGNES.length && s.querySelector('#fs-brand').style.display !== 'none', 'Enseignes : une enseigne par bouton');
+    const before = day().length;
+    rowOf(s, /^\s*Big Mac\s*232 g/).click();
+    const bm = day().find((m) => m.fromRecipe === "ens:McDonald's:Big Mac");
+    assert(() => day().length === before + 1 && bm.prot === 27 && bm.carbs === 42 && bm.fat === 27 && bm.fiber === 3.8, 'Enseignes : un toucher ajoute un Big Mac entier');
+    s.querySelector('#fs-brand button[data-brand="KFC"]').click();
+    assert(() => rowOf(s, /Tenders, 5/) && !rowOf(s, /Big Mac/), 'Enseignes : changer d enseigne');
+    s.querySelector('#fs-search').value = 'frites kfc'; fire(s.querySelector('#fs-search'), 'input');
+    assert(() => rowOf(s, /Moyenne frites\s*KFC, 100 g/), 'Enseignes : recherche en plusieurs mots');
+    s.querySelector('#fs-search').value = 'big mac'; fire(s.querySelector('#fs-search'), 'input');
+    assert(() => rowOf(s, /Big Mac Bacon/) && !rowOf(s, /Big Tasty/), 'Enseignes : « big mac » ne ramene pas les autres burgers');
+    // L'historique remettait 0 kcal pour une recette ou un plat
+    s = open(); rowOf(s, /Big Mac/).click();
+    const again = day().filter((m) => m.fromRecipe === bm.fromRecipe);
+    assert(() => again.length === 2 && again[1].prot === 27 && again[1].kcal === bm.kcal, 'Historique : une portion remise garde ses macros');
+    clearOverlays();
+    for (const m of again) store.removeMeal(Object.keys(store.userData.nutrition.byDate).find((d) => store.userData.nutrition.byDate[d].meals.includes(m)), m.id);
+  }
 
   // Scan : mode « Appareil photo » memorise, sans viseur video
   store.saveUserData({ settings: { scanMode: 'photo' } });
