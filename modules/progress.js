@@ -185,7 +185,7 @@ export function render(container) {
   if (!groups.length) {
     const none = store.userData.workouts.length ? 'Aucune séance sur cette période.' : 'Fais une première séance pour voir ta progression.';
     root.appendChild(windows);
-    root.appendChild(el(`<div class="pr-empty">${bodyMapSVG({}, { view: 'f', shorts: true, crop: [0, 0, 134, 190], size: 330 })}<p class="say big">${none}</p><button type="button" class="btn btn-go btn-block">Ouvrir la musculation</button></div>`));
+    root.appendChild(el(`<div class="pr-empty">${bodyMapSVG({}, { view: 'f', crop: [0, 0, 134, 190], size: 330 })}<p class="say big">${none}</p><button type="button" class="btn btn-go btn-block">Ouvrir la musculation</button></div>`));
     root.querySelector('.pr-empty .btn').addEventListener('click', () => goToPage(PAGE_WORKOUT));
     return;
   }

@@ -36,14 +36,14 @@ void main() {
   if (vP.y < reveal) discard;
   vec3 n = normalize(vN);
   // Deux gris francs, comme un lavis : la face éclairée et la face à l'ombre
-  float l = dot(n, normalize(vec3(0.36, 0.5, 0.79))) - vInfo.z * 0.45;
+  float l = dot(n, normalize(vec3(0.44, 0.48, 0.76))) - vInfo.z * 0.45;
   l += 0.45 * smoothstep(41.0, 35.0, vP.y) * smoothstep(1.0, 7.0, vP.z); // le visage reste clair
   float w = fwidth(l) * 0.7 + 0.004;
   float sun = smoothstep(0.61 - w, 0.61 + w, l);
   // Cheveux : coupe courte, tempe droite, dégradé plus clair vers le bas
   float X = abs(vP.x), Y = vP.y, Z = vP.z;
   float edge = Z > 7.5 ? 11.0 - X * 0.08 : Z > 0.5 ? 18.5 : 18.5 + min(9.0, (0.5 - Z) * 0.75);
-  float hair = step(X, 12.9) * (1.0 - smoothstep(-0.15, 0.15, Y - edge));
+  float hair = step(X, 13.9) * (1.0 - smoothstep(-0.15, 0.15, Y - edge));
   vec3 hi = mix(vec3(0.875, 0.87, 0.86), mix(vec3(0.46), vec3(0.57), smoothstep(-0.3, 0.3, Y - 11.5)), hair);
   vec3 lo = mix(vec3(0.63, 0.625, 0.615), hi * 0.86, hair);
   float on = smoothstep(0.45, 0.55, vLit) * step(fill, Y);
@@ -181,6 +181,14 @@ export function body3d() {
       if (!((e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0))) continue;
       const z = (P[a + 2] + P[b + 2] + P[c + 2]) / 3;
       if (z > deep) { deep = z; who = PARTS[model.part[model.index[i]]]; }
+    }
+    // Doigt posé sur un os ou un tendon : le muscle visible le plus proche
+    if (who && PARTS.indexOf(who) < 2) {
+      let near = 24;
+      for (let i = 0; i < model.count; i++) {
+        if (model.part[i] < 2 || P[i * 3 + 2] < deep - 12) continue;
+        const d = Math.hypot(P[i * 3] - px, P[i * 3 + 1] - py); if (d < near) { near = d; who = PARTS[model.part[i]]; }
+      }
     }
     return who;
   };

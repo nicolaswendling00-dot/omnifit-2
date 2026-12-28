@@ -189,8 +189,8 @@ input[type="text"], input[type="number"], input[type="date"], select, textarea {
    le bandeau du poids, du petit au grand téléphone. */
 .home-stage { flex: 1 1 auto; min-height: 0; margin: 0 calc(-1 * var(--space)); container-type: size; isolation: isolate; }
 .stage-in { position: relative; height: 100%; --col: max(37.6%, 118px); }
-.home-fig { position: absolute; z-index: 1; left: calc(12.2vw - 28.7cqh); top: -5.2cqh; height: 147cqh; pointer-events: none; -webkit-mask-image: linear-gradient(#000 70%, transparent 76%); mask-image: linear-gradient(#000 70%, transparent 76%); }
-.home-fig svg { display: block; height: 100%; width: auto; max-width: none; }
+.home-fig { position: absolute; z-index: 1; left: calc(9.8vw - 17.5cqh); top: -4cqh; height: calc(104cqh + 160px); overflow: hidden; pointer-events: none; } /* finit derrière la barre du bas */
+.home-fig svg { display: block; height: 142.2cqh; width: auto; max-width: none; }
 .home-phase { position: absolute; inset: 0 0 auto; height: max(9.9cqh, 46px); padding: 0 56px; border: 0; background: none; color: var(--text); font: inherit; text-align: center; cursor: pointer; }
 .home-phase.ask { background: linear-gradient(90deg, #5A3E0C, #2A2010 24%, #0E0D0C 42% 66%, #14292B); color: #F5EFE6; }
 .palette-light .home-phase.ask { background: linear-gradient(90deg, #E9C57A, #F0E2C4 24%, var(--bg) 42% 66%, #BFDDDD); color: var(--text); }
@@ -206,7 +206,7 @@ input[type="text"], input[type="number"], input[type="date"], select, textarea {
 .w-now { font-size: 1.8rem; font-weight: 900; line-height: 1; }
 .home-weight small { font-size: 0.9rem; font-weight: 300; color: var(--text-2); }
 .home-weight svg { position: absolute; right: -4px; top: 14px; width: 15px; height: 15px; color: var(--text-2); }
-.home-nums { position: absolute; z-index: 2; left: var(--col); right: 16px; top: 49cqh; bottom: 4px; display: flex; flex-direction: column; gap: max(8px, 5.6cqh); }
+.home-nums { position: absolute; z-index: 2; left: var(--col); right: 16px; top: 50.6cqh; bottom: 4px; display: flex; flex-direction: column; gap: max(8px, 5.6cqh); }
 .home-nums .m-big { font-size: min(11.4cqh, 14.6vw); }
 .home-nums .metric > svg { top: 4.4cqh; width: 15px; height: 15px; }
 .home-session {
@@ -235,7 +235,7 @@ input[type="text"], input[type="number"], input[type="date"], select, textarea {
   .home-weight { min-height: 32px; padding-top: 0; }
   .home-weight svg { top: 9px; }
   .w-now { font-size: 1.5rem; }
-  .home-fig { top: 1.5cqh; }
+  .home-fig { top: -5.5cqh; height: calc(105.5cqh + 135px); }
   .home-nums { top: 47cqh; gap: 2px; }
 }
 @media (max-width: 340px) { .page-head h1, .page-head h2 { font-size: 0.92rem; } .hs-t small { font-size: 0.78rem; } }

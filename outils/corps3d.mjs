@@ -1,4 +1,5 @@
 // Sculpte le corps 3D et l'écrit dans assets/corps.bin : node outils/corps3d.mjs
+// outils/decalque.mjs en tire ensuite tous les dessins à plat (à relancer après).
 //
 // Une silhouette (torse, bras, fesse, jambe : des profils empilés en hauteur),
 // puis chaque muscle est une plaque découpée dans sa peau déroulée : un méplat
@@ -6,9 +7,10 @@
 // plis. Repère : hauteur 0 à 306 vers le bas, x depuis l'axe, z vers l'avant.
 // Seule la moitié x >= 0 est écrite, utils/body3d.js fait le miroir.
 import fs from 'node:fs';
+import os from 'node:os';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { PARTS, STRIDE } from '../utils/body3d.js';
 
-const H = 1.2; // finesse du maillage
 const RAD = Math.PI / 180;
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -58,41 +60,44 @@ function volume(name, rows, power) {
   return V;
 }
 const T = volume('torse', [
-  [30, 0, 0, 8.6, 6, 9], [40, 0, -1, 8.8, 6.4, 8.6], [46, 0, -2, 9.4, 7, 8.4], [50, 0, -2.4, 12, 7.4, 9], [54, 0, -2.6, 17.4, 8.8, 10], [58, 0, -2.6, 24.4, 10.8, 11],
-  [62, 0, -2.4, 30.4, 12.6, 11.8], [68, 0, -2, 34, 14.4, 12.6], [76, 0, -2, 35.6, 15.8, 13.2], [84, 0, -2, 35, 15.4, 13.2], [92, 0, -2, 33, 14, 12.2], [100, 0, -1.6, 30, 12.8, 10.8],
-  [108, 0, -1.2, 27, 11.8, 9.4], [116, 0, -1, 25.4, 11.2, 8.6], [124, 0, -1, 27, 11, 8.8], [132, 0, -1, 29.6, 10.8, 10], [140, 0, -1, 31, 10.4, 11.4], [148, 0, -1, 27, 9.8, 11], [156, 0, -1, 18, 8.4, 9], [163, 0, -1, 7, 5, 6], [166, 0, -1, 1, 1, 1],
+  [30, 0, 0, 9.6, 7, 9.4], [38, 0, -0.6, 10.6, 7.4, 9.6], [43, 0, -1.6, 12, 7.6, 9.4], [47, 0, -2.2, 17, 8.2, 9.8], [51, 0, -2.6, 25.4, 9.6, 10.6], [55, 0, -2.6, 31, 11.4, 11.4],
+  [62, 0, -2.4, 34, 13.4, 12.2], [69, 0, -2, 35, 14.8, 12.8], [77, 0, -2, 35, 15.6, 13.2], [84, 0, -2, 34.2, 15.2, 13.2], [92, 0, -2, 32.4, 14, 12.2], [100, 0, -1.6, 29.8, 12.8, 10.8],
+  [108, 0, -1.2, 27.2, 11.8, 9.4], [116, 0, -1, 25.8, 11.2, 8.6], [124, 0, -1, 26.6, 11, 8.8], [132, 0, -1, 28.4, 10.8, 10], [140, 0, -1, 29.6, 10.4, 11.4], [148, 0, -1, 27, 9.8, 11], [157, 0, -1, 17.4, 8.4, 9], [165, 0, -1, 7, 5, 6], [168, 0, -1, 1, 1, 1],
 ], 2.35);
 const A = volume('bras', [
-  [56.6, 37, -1.5, 0.4, 0.4, 0.4], [57.6, 37.4, -1.5, 4.2, 4.4, 4.4], [60, 38.4, -1.5, 7.6, 8, 8], [65, 40.4, -1.5, 10.6, 11, 11], [72, 42.4, -1.5, 11.6, 12, 12], [80, 44, -1.4, 10.6, 10.8, 11], [88, 45, -1.2, 8.8, 9.6, 9.8],
-  [97, 46.8, -1, 8.4, 9.6, 9.2], [105, 48.4, -0.8, 7.6, 8.2, 7.8], [110, 49.4, -0.6, 7.4, 7.2, 7.2], [116, 50.4, 0, 8.6, 7.4, 7.2], [123, 51, 1, 8.8, 7.2, 7], [131, 51.6, 2.2, 7.6, 6.2, 6], [141, 52, 3.6, 5.6, 4.6, 4.6], [149, 52, 4.8, 4.5, 3.6, 3.6], [155, 51.8, 5.6, 4.6, 3, 3],
+  [50.8, 36.6, -1.5, 0.4, 0.4, 0.4], [51.8, 37, -1.5, 4.2, 4.4, 4.4], [54.4, 38, -1.5, 7.4, 8, 8], [59.5, 39.4, -1.5, 9.8, 10.8, 10.8], [66.5, 40.8, -1.5, 10.6, 11.8, 11.8], [74.5, 42.8, -1.4, 10.2, 10.8, 11],
+  [82, 45, -1.2, 9.4, 10, 10.2], [91, 47.6, -1, 9, 9.8, 9.6], [101, 50, -0.8, 8, 8.4, 8], [107, 51.2, -0.6, 7.4, 7.2, 7.2], [114, 52.4, 0, 8.6, 7.4, 7.2], [122, 53.2, 1, 8.8, 7.2, 7], [131, 53.6, 2.2, 7.6, 6.2, 6], [141, 53.8, 3.6, 5.7, 4.6, 4.6], [149, 53.6, 4.8, 4.6, 3.6, 3.6], [155, 53.2, 5.6, 4.7, 3, 3],
 ], 2.1);
 const G = volume('fesse', [[127, 13, -6, 1, 1, 1], [130, 13, -6, 8, 5, 5.4], [136, 13.6, -6.4, 13, 8, 9], [145, 14.4, -6.8, 15.4, 9, 11.4], [154, 14.8, -6.6, 15.2, 9, 12], [161, 15, -6, 13, 8, 10], [166, 15, -5, 8, 6, 6], [169, 15, -4, 1, 1, 1]], 2.1);
 const L = volume('jambe', [
-  [130, 20, -1, 6, 6, 5], [136, 20, -1, 11.4, 10, 9], [144, 20, -1, 14.6, 13.4, 12], [154, 20.4, -0.6, 15.8, 15, 13.6], [166, 21, 0, 15.8, 15.2, 14.2], [178, 22.2, 0.2, 15.2, 14.2, 13.6], [190, 24, 0.4, 13.2, 12.8, 12], [200, 25.4, 0.4, 11.2, 11.4, 10.4],
-  [208, 26.4, 0.4, 9.9, 10.8, 9.2], [215, 27, 0, 9.4, 10, 9], [222, 27.6, -1, 10, 9.6, 10.2], [231, 28.4, -1.8, 11, 9.6, 12], [241, 29.2, -2, 10.4, 9.2, 11.4], [252, 30.2, -2, 8.2, 8, 9], [264, 31.2, -2, 6.2, 6.6, 6.8], [276, 32, -2.4, 5.2, 5.6, 6], [286, 32.4, -2.8, 5.3, 6, 6.2], [296, 32.6, -3, 5.4, 6.4, 6],
+  [130, 20, -1, 6, 6, 5], [136, 20, -1, 11.4, 10, 9], [144, 20, -1, 14.6, 13.4, 12], [154, 20.4, -0.6, 15.8, 15, 13.6], [166, 21, 0, 15.8, 15.2, 14.2], [178, 22, 0.2, 15.2, 14.2, 13.6], [190, 23.2, 0.4, 13.2, 12.8, 12], [200, 24.2, 0.4, 11.4, 11.4, 10.4],
+  [208, 25, 0.4, 10.2, 10.8, 9.2], [215, 25.4, 0, 9.6, 10, 9], [222, 25.8, -1, 10, 9.6, 10.2], [231, 26.4, -1.8, 11, 9.6, 12], [241, 26.8, -2, 10.4, 9.2, 11.4], [252, 27.2, -2, 8.2, 8, 9], [264, 27.6, -2, 6.2, 6.6, 6.8], [276, 28, -2.4, 5.4, 5.6, 6], [286, 28.2, -2.8, 5.4, 6, 6.2], [296, 28.4, -3, 5.4, 6.4, 6],
 ], 2.15);
 
 // ----------------------------------------------------------------- MUSCLES
 // Point : [degrés, y], ou F(x, y) vu de face, B(x, y) vu de dos (torse seul).
 const F = (x, y) => [T.angle(x, y), y]; const B = (x, y) => [T.angle(x, y, true), y];
-const plate = (V, part, pts, high = 2, bevel = 3.4, o = {}) => V.plates.push({ part, high, bevel, ...o, pts, mid: pts.reduce((s, p) => s + p[0], 0) / pts.length, ys: [Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))] });
-const stroke = (V, w, pts) => V.strokes.push({ w, pts, mid: pts.reduce((s, p) => s + p[0], 0) / pts.length });
+// Le bras est dessiné sur un patron plus long que lui : on le ramène à ses hauteurs
+const ARM_Y = [[50, 44.4], [57.4, 51.6], [70, 64], [88, 80], [98, 88.5], [105, 101], [112, 109.5], [120, 119], [138, 138], [160, 160]];
+const fit = (V, pts) => (V !== A ? pts : pts.map(([a, y]) => { const i = ARM_Y.findIndex((r) => y <= r[0]); const [u, v] = [ARM_Y[i - 1], ARM_Y[i]]; return [a, u[1] + ((y - u[0]) / (v[0] - u[0])) * (v[1] - u[1])]; }));
+const plate = (V, part, raw, high = 2, bevel = 3.4, o = {}, pts = fit(V, raw)) => V.plates.push({ part, high, bevel, ...o, pts, mid: pts.reduce((s, p) => s + p[0], 0) / pts.length, ys: [Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))] });
+const stroke = (V, w, raw, pts = fit(V, raw)) => V.strokes.push({ w, pts, mid: pts.reduce((s, p) => s + p[0], 0) / pts.length });
 
-plate(T, 'upperChest', [F(0.8, 57), F(9, 55.8), F(24, 55.4), F(30.4, 59.4), F(33.4, 69), F(33.8, 78), F(27, 85.6), F(14.6, 89.6), F(5, 87.4), F(0.8, 82)], 4.2, 6, { split: [69, 'lowerChest'] });
-plate(T, 'abs', [F(0.7, 89), F(5.6, 90.6), F(12.6, 90.4), F(15.4, 93), F(13.8, 99.2), F(0.7, 98)], 1.8, 2.5);
-plate(T, 'abs', [F(0.7, 98.8), F(13.6, 100), F(15.2, 103.6), F(13.8, 110), F(0.7, 109)], 1.8, 2.5);
-plate(T, 'abs', [F(0.7, 109.8), F(13.6, 110.8), F(14.8, 114.6), F(12.8, 121), F(0.7, 120.4)], 1.8, 2.5);
-plate(T, 'abs', [F(0.05, 121.6), F(12.4, 122), F(13.6, 130), F(11.4, 141), F(6.6, 151), F(0.05, 156)], 1.5, 3.2, { mid: 0, open: true });
-plate(T, 'obliques', [F(16.4, 91.6), F(23, 88), F(29.6, 86.6), F(27, 92), F(18, 96.4)], 1.7, 2);
-plate(T, 'obliques', [F(16.8, 98.4), F(24, 94.6), F(29, 93.6), F(26, 99), F(17.6, 103.4)], 1.7, 2);
-plate(T, 'obliques', [F(16.8, 105.6), F(23, 101.8), F(27, 101), F(24.6, 106), F(17.4, 110.4)], 1.7, 2);
-plate(T, 'obliques', [F(16.2, 113), F(22.6, 109), [72, 106.4], [104, 111], [110, 124], [98, 133], [70, 134], F(19, 138.6), F(14.8, 133), F(15.6, 121)], 1.3, 5);
-plate(T, 'traps', [F(8.8, 45), F(10.6, 49.4), F(17, 53.4), F(26, 57.2), F(19, 54.9), F(9, 54.8), F(5.6, 54)], 1, 2);
-plate(T, 'traps', [B(0.6, 41), B(7, 42), [96, 47], [92, 53], [93, 58.4], B(30, 62.4), B(20.6, 67.6), B(12.4, 79.6), B(7, 94), B(0.6, 109)], 2.2, 4);
-plate(T, 'rhomboids', [B(13, 80.4), B(21, 68.4), B(31.6, 63.8), B(33.6, 71), B(31, 80.6), B(23, 87), B(13.4, 90.4), B(8.4, 93.4)], 2.4, 4.4);
+plate(T, 'upperChest', [F(0.8, 54.8), F(9, 53.8), F(23, 53.4), F(29.4, 57.2), F(33, 67), F(33.4, 75.6), F(27, 82.6), F(14.6, 86.6), F(5, 84.4), F(0.8, 79.4)], 4.2, 6, { split: [66, 'lowerChest'] });
+plate(T, 'abs', [F(0.7, 86), F(5.6, 87.6), F(12.6, 87.2), F(15, 89), F(13.6, 92.6), F(0.7, 91.6)], 1.7, 2.2);
+plate(T, 'abs', [F(0.7, 92.4), F(13.6, 93.4), F(15.2, 96.6), F(14, 103.4), F(0.7, 102.6)], 1.8, 2.5);
+plate(T, 'abs', [F(0.7, 103.4), F(13.8, 104.2), F(14.8, 108), F(13, 115), F(0.7, 114.6)], 1.8, 2.5);
+plate(T, 'abs', [F(0.05, 116.4), F(12.6, 116.8), F(15.4, 124), F(15.2, 134), F(11.4, 147), F(6, 157), F(0.05, 161)], 1.7, 3.4, { mid: 0, open: true });
+plate(T, 'obliques', [F(16.4, 87.6), F(23, 84.6), F(29.4, 83), F(27, 88), F(18, 92.4)], 1.7, 2);
+plate(T, 'obliques', [F(16.8, 94.4), F(24, 90.6), F(29, 89.6), F(26, 95), F(17.6, 99.4)], 1.7, 2);
+plate(T, 'obliques', [F(16.8, 101.6), F(23, 97.8), F(27, 97), F(24.6, 102), F(17.2, 106.4)], 1.7, 2);
+plate(T, 'obliques', [F(16, 109), F(22.4, 105), [72, 102.6], [104, 108], [110, 122], [98, 133], [70, 134], F(20.6, 137), F(17, 131), F(17, 121)], 1.3, 5);
+plate(T, 'traps', [F(11.4, 42), F(14.6, 46), F(23, 50), F(29.4, 53.6), F(20, 52.4), F(10, 52.6), F(6.4, 52)], 1, 2);
+plate(T, 'traps', [B(0.6, 37), B(8, 39), [96, 43], [92, 48], [93, 54.4], B(31, 59.4), B(20.6, 66.6), B(12.4, 79.6), B(7, 94), B(0.6, 109)], 2.2, 4);
+plate(T, 'rhomboids', [B(13, 80.4), B(21, 67.6), B(31.8, 60.8), B(33.6, 71), B(31, 80.6), B(23, 87), B(13.4, 90.4), B(8.4, 93.4)], 2.4, 4.4);
 plate(T, 'lats', [[74, 82], [98, 77], B(31.4, 81.6), B(23.4, 88), B(13.6, 91.6), B(8, 95.4), B(4.2, 111.4), B(8, 118.4), B(17, 116), [112, 109], [84, 104], [76, 93]], 2.6, 5);
 plate(T, 'lowerback', [B(0.6, 111), B(3.6, 112.4), B(7.4, 119.8), B(9.4, 128), B(6.6, 138), B(0.6, 145)], 1.8, 3);
-plate(T, 'skin', [F(1.6, 56.4), F(4.4, 55.4), F(8.6, 44), F(8.2, 37), F(6, 40)], 1.3, 1.8); // cou
+plate(T, 'skin', [F(1.6, 53.8), F(4.6, 53), F(10, 43), F(9.8, 35), F(7, 38.6)], 1.3, 1.8); // cou
 
 plate(A, 'frontDelts', [[-40, 60], [36, 57.4], [44, 70], [60, 86], [80, 98], [44, 93], [4, 88], [-36, 82], [-62, 70]], 2.4, 4);
 plate(A, 'sideDelts', [[36, 57.4], [128, 57.4], [128, 70], [110, 87], [88, 100], [80, 98], [60, 86], [44, 70]], 2.6, 4);
@@ -124,30 +129,63 @@ plate(L, 'skin', [[0, 224], [1, 268], [-4, 282], [-34, 279], [-60, 262], [-68, 2
 
 // Coups de pinceau libres
 // Lignes médianes
-stroke(T, 0.62, [[0, 57], [0, 66], [0, 76], [0, 88]]); stroke(T, 0.5, [[0, 88], [0, 100], [0, 121]]);
+stroke(T, 0.62, [[0, 54], [0, 64], [0, 74], [0, 85]]); stroke(T, 0.5, [[0, 85], [0, 98], [0, 115]]);
 stroke(T, 0.75, [[180, 60], [180, 84], [180, 108]]); stroke(T, 0.7, [[180, 110], [180, 128], [180, 146]]);
 stroke(T, 0.75, [F(27.4, 135), F(21, 141.6), F(13, 149), F(5, 157)]); // pli de l'aine
-stroke(T, 0.55, [F(33, 74), F(28, 73), F(23.6, 75.6)]);
-stroke(T, 0.5, [F(0.4, 47), F(1.4, 52), F(0.6, 55.6)]);
+stroke(T, 0.55, [F(33, 71), F(28, 70), F(23.6, 72.6)]);
+stroke(T, 0.5, [F(0.4, 45), F(1.4, 50), F(0.6, 53)]);
 stroke(A, 0.5, [[60, 60], [66, 70], [72, 80]]); stroke(A, 0.5, [[100, 60], [98, 72], [92, 84]]);
 stroke(A, 0.5, [[-8, 95], [0, 103], [-4, 111]]); stroke(A, 0.45, [[-20, 124], [-12, 134], [-2, 146]]); stroke(A, 0.45, [[112, 119], [110, 130], [98, 143]]);
+stroke(T, 0.5, [F(1.6, 117.6), F(0.4, 119), F(0.05, 119.4)]); // nombril
 stroke(L, 0.7, [[62, 156], [66, 174], [54, 192]]); stroke(L, 0.5, [[10, 156], [13, 172], [9, 188]]); stroke(L, 0.5, [[-58, 158], [-50, 170], [-60, 182]]);
 stroke(L, 0.5, [[-28, 208], [-20, 216], [-16, 224]]); stroke(L, 0.5, [[30, 206], [28, 214], [16, 223]]);
 stroke(L, 0.5, [[142, 176], [146, 190], [138, 204]]); stroke(L, 0.5, [[220, 176], [222, 190], [226, 204]]);
 
 // ------------------------------------------------- TÊTE, MAINS, PIEDS (sans muscle)
-const HEADV = volume('tete', [[0.6, 0, -1, 0.4, 0.4, 0.4], [2, 0, -1, 6, 6.6, 7], [6, 0, -1, 10.2, 11.4, 12.4], [12, 0, -1, 12.2, 14.4, 15.4], [19, 0, -1, 12.6, 15.4, 16], [26, 0, -1, 12, 15.4, 13.6], [32, 0, 0, 10.8, 14.4, 9], [37, 0, 2, 8.8, 12.4, 6.4], [41, 0, 5, 6, 9.4, 5.4], [43.6, 0, 7, 3, 5.6, 4], [44.4, 0, 7.6, 0.4, 0.4, 0.4]], 2.5);
+const HEADV = volume('tete', [[0.6, 0, -1, 0.4, 0.4, 0.4], [2, 0, -1, 6, 6.6, 7], [6, 0, -1, 10.2, 11.4, 12.4], [12, 0, -1, 12.9, 14.4, 15.4], [19, 0, -1, 13.3, 15.4, 16], [26, 0, -1, 12.8, 15.4, 13.6], [32, 0, 0, 11.6, 14.4, 9], [37, 0, 2, 9.2, 12.4, 6.4], [41, 0, 5, 6, 9.4, 5.4], [43.6, 0, 7, 3, 5.6, 4], [44.4, 0, 7.6, 0.4, 0.4, 0.4]], 2.5);
 const turned = (p, c, a) => { const x = p[0] - c[0]; const z = p[2] - c[2]; return [c[0] + x * Math.cos(a) - z * Math.sin(a), p[1], c[2] + x * Math.sin(a) + z * Math.cos(a)]; };
-const FOOT = [cap([32.6, 290, -4], [32.6, 297.4, -7.4], 4.8, 4.8), cap([32.6, 291, 0], [33.4, 299, 13], 5, 3.4), cap([30.6, 298.6, 4], [30.4, 299.6, 13], 3.4, 2.9), cap([35.4, 299, 0], [36.6, 300, 11], 3.2, 2.6),
-  ...[0, 1, 2, 3, 4].map((i) => cap([30 + i * 2.05, 300, 13.4 - i * 1.1], [29.8 + i * 2.2, 301, 18.6 - i * 1.6], i ? 1.5 : 2.2, i ? 1.3 : 1.9))];
-const HAND = [cap([51.6, 152, 5.6], [51, 161, 7], 3.2, 3.6), cap([51.4, 156, 4], [50.8, 164.4, 3.6], 2.6, 2.4), cap([51.2, 156, 8.6], [50.6, 164.4, 10.4], 2.4, 2.4),
-  ...[11, 8.3, 5.6, 3.2].flatMap((z, i) => { const l = [15, 17, 16, 12.6][i]; return [cap([50.8, 163.6, z], [50, 163.6 + l * 0.5, z + 0.4], 1.75, 1.6), cap([50, 163.6 + l * 0.5, z + 0.4], [47.4, 163.6 + l, z + 0.6], 1.6, 1.2)]; }),
-  cap([50.6, 154, 9], [48.4, 162, 13.4], 2.3, 2), cap([48.4, 162, 13.4], [46.6, 169.4, 14.4], 1.9, 1.4)];
-const EXTRA = (p) => {
-  let d = HEADV.base(p);
-  d = smin(d, ell([0, 27.4, 13.6], [1.4, 4.2, 1.9])(p), 3); d = smin(d, ell([12.4, 25, -1.6], [1.7, 4.6, 3])(p), 0.8);
-  if (p[1] > 280) { const q = turned(p, [32.6, 0, -4], 0.3); for (const f of FOOT) d = smin(d, f(q), 1.4); }
-  if (p[0] > 40 && p[1] > 140) for (const f of HAND) d = smin(d, f(p), 1);
+const FOOT = [cap([28.4, 290, -4], [28.4, 297.4, -7.4], 4.8, 4.8), cap([28.4, 291, 0], [29.2, 299, 13], 5, 3.4), cap([26.4, 298.6, 4], [26.2, 299.6, 13], 3.4, 2.9), cap([31.2, 299, 0], [32.4, 300, 11], 3.2, 2.6),
+  ...[0, 1, 2, 3, 4].map((i) => cap([25.8 + i * 2.05, 300, 13.4 - i * 1.1], [25.6 + i * 2.2, 301, 18.6 - i * 1.6], i ? 1.5 : 2.2, i ? 1.3 : 1.9))];
+const HAND = [cap([53.2, 152, 5.6], [52.8, 161, 7], 3.2, 3.6), cap([53, 156, 4], [52.6, 164.4, 3.6], 2.6, 2.4), cap([52.8, 156, 8.6], [52.4, 164.4, 10.4], 2.4, 2.4),
+  ...[11, 8.3, 5.6, 3.2].flatMap((z, i) => { const l = [15, 17, 16, 12.6][i]; return [cap([52.6, 163.6, z], [51.8, 163.6 + l * 0.5, z + 0.4], 1.75, 1.6), cap([51.8, 163.6 + l * 0.5, z + 0.4], [49.2, 163.6 + l, z + 0.6], 1.6, 1.2)]; }),
+  cap([52.4, 154, 9], [50.2, 162, 13.4], 2.3, 2), cap([50.2, 162, 13.4], [48.4, 169.4, 14.4], 1.9, 1.4)];
+// Poing fermé, même repère : paume vers x négatif, pouce vers z positif
+const FIST = [[ell([53.6, 162, 6], [4.6, 7.4, 7.2]), cap([53.2, 152, 5.6], [53.6, 158, 6], 4, 5)],
+  ...[11, 7.7, 4.4, 1.3].map((z, i) => { const y = 168.6 - i * 0.7; return [cap([54.4, 162, z], [51.6, y, z], 2.3, 2.3), cap([51.6, y, z], [47.6, y - 1.2, z], 2.3, 2.1), cap([47.6, y - 1.2, z], [47, y - 6.4, z], 2.1, 1.8)]; }),
+  [cap([52.4, 155, 10.6], [48.6, 161, 14.4], 2.9, 2.6), cap([48.6, 161, 14.4], [45.4, 166, 10.6], 2.5, 2.1)]];
+const blend = (list, p, k) => { let d = 1e9; for (const f of list) d = smin(d, f(p), k); return d; };
+
+// ------------------------------------------------------------------- POSES
+// Au repos, tout est symétrique. À l'accueil, le bras de droite se plie devant,
+// poing fermé, la tête se tourne et le corps porte un short.
+let posed = false;
+const base3 = (y, f) => { const Y = norm(y); const Z = norm(sub(f, mul(Y, dot(f, Y)))); const c = [Y[1] * Z[2] - Y[2] * Z[1], Y[2] * Z[0] - Y[0] * Z[2], Y[0] * Z[1] - Y[1] * Z[0]]; return [c, Y, Z]; };
+const back = (axes, from, to) => (p) => { const v = sub(p, from); return add(to, axes.map((a) => dot(a, v))); };
+const SHOULDER = [40, 62, -1.5]; const REST_ELBOW = [51.2, 107, -0.6]; const ELBOW = [47.6, 95.5, 14]; const WRIST = [87, 100.5, 32];
+const REST_ARM = norm(sub(REST_ELBOW, SHOULDER)); // le bras au repos n'est pas tout à fait vertical
+const lean = base3(REST_ARM, [0, 0, 1]); const unlean = (axes) => [0, 1, 2].map((k) => add(add(mul(axes[0], lean[0][k]), mul(axes[1], lean[1][k])), mul(axes[2], lean[2][k])));
+const REACH = norm(sub(WRIST, ELBOW));
+const UPPER = back(unlean(base3(sub(ELBOW, SHOULDER), add(mul(REACH, 0.4), [0, 0, 0.8]))), SHOULDER, SHOULDER);
+const FORE = back(base3(REACH, [-0.1, -1, 0.1]), ELBOW, REST_ELBOW);
+const HEAD_TURN = 0.22; const HEAD_SIZE = 1.22;
+const CLOTH = 100; // le short n'est pas un muscle
+const cloth = (m) => {
+  if (m[1] < 112 || m[1] > 192) return 1e9;
+  const flare = (2.7 + clamp((m[1] - 122) / 60, 0, 1) ** 1.3 * 4) * (m[1] < 142 ? 1 : 0.35 + 0.65 * clamp((m[0] - 8) / 12, 0, 1)); // peu d'ampleur à l'entrejambe
+  return Math.max(smin(smin(T.base(m) + Math.max(0, m[1] - 150) * 0.8, L.base(m), 8), G.base(m) + Math.max(0, m[1] - 156) * 0.8, 9) - flare, 121 - m[1], m[1] - 182);
+};
+const FOLDS = [[0.8, [[3, 126], [4, 133], [3.2, 142]]], [0.8, [[1, 146], [0.4, 154], [0.8, 162]]], [0.75, [[3, 160], [10, 153], [19, 150]]], [0.7, [[5, 166], [14, 162], [23, 163]]], [0.7, [[31, 142], [28, 152], [21, 157]]], [0.6, [[11, 127], [13, 134], [11, 141]]], [0.6, [[21, 127], [22, 133], [19, 139]]], [0.7, [[35, 174], [29, 169], [24, 170]]]];
+
+// Les doigts repliés : l'encre se pose entre deux doigts voisins
+const fist = (q) => { let d = 1e9; let a = 1e9; let b = 1e9; for (const f of FIST) { const e = blend(f, q, 1.6); d = smin(d, e, 0.7); if (e < a) { b = a; a = e; } else if (e < b) b = e; } return { d, gap: b - a }; };
+
+// Tout ce qui n'est pas muscle : tête, mains, pieds
+const EXTRA = (p, m) => {
+  const h = posed && p[1] < 60 ? (() => { const q = turned(p, [0, 0, -2], HEAD_TURN * clamp((50 - p[1]) / 14, 0, 1)); const k = 1 + (HEAD_SIZE - 1) * clamp((46 - p[1]) / 6, 0, 1); return [Math.abs(q[0]) / k, 42 + (q[1] - 42) / k, q[2] / k]; })() : m;
+  let d = HEADV.base(h);
+  d = smin(d, ell([0, 27.4, 13.6], [1.4, 4.2, 1.9])(h), 3); d = smin(d, ell([13.1, 25, -1.6], [1.7, 4.6, 3])(h), 0.8);
+  if (m[1] > 280) d = Math.min(d, blend(FOOT, turned(m, [28.4, 0, -4], 0.5), 1.4));
+  if (posed && p[0] > 0) { if (p[0] > 60) d = Math.min(d, fist(FORE(p)).d); } else if (m[0] > 40 && m[1] > 140) d = Math.min(d, blend(HAND, m, 1));
   return d;
 };
 
@@ -171,7 +209,11 @@ function toPlate(m, phi, y, scale) {
   }
   return { e: inside ? best : -best, ink: ink * 0.9 };
 }
-const VOL = [T, A, G, L];
+const JOIN = { torse: 2.2, bras: 2.6, fesse: 4, jambe: 7 };
+// Volumes à l'endroit p : [volume, point ramené dans sa pose de repos, coupe]
+const limbs = (p, m) => (posed && p[0] > 0
+  ? [[T, m], [A, UPPER(p), (q) => q[1] - 112], [A, FORE(p), (q) => 102 - q[1]], [G, m], [L, m]]
+  : [[T, m], [A, m], [G, m], [L, m]]);
 function skin(V, p, base) {
   const f = V.frame(p); const phi = f.phi / RAD; let lift = 0; let near = null; let edge = 1e9; let ink = 0;
   for (const m of V.plates) {
@@ -184,105 +226,149 @@ function skin(V, p, base) {
   }
   return { d: base - lift, near, edge, ink, phi, scale: f.scale };
 }
-const JOIN = { torse: 2.2, bras: 2.6, fesse: 4, jambe: 7 };
 function field(p, full) {
   const m = [Math.abs(p[0]), p[1], p[2]];
-  let d = EXTRA(m); let top = d; let who = null; let next = 1e9;
-  for (const V of VOL) {
-    const b = V.base(m); let s = { d: b };
-    if (b < 5 && b > -4) s = skin(V, m, b);
-    if (full && s.d < top) { next = who ? top : 1e9; top = s.d; who = V; } else if (full) next = Math.min(next, s.d);
-    d = smin(d, s.d, JOIN[V.name]);
+  let d = EXTRA(p, m); let top = d; let who = null; let at3 = m; let next = 1e9;
+  for (const [V, q, trim] of limbs(p, m)) {
+    const b = V.base(q); let s = { d: b };
+    if (b < 5 && b > -4) s = skin(V, q, b);
+    if (trim) s.d = Math.max(s.d, trim(q));
+    if (full && s.d < top) { next = who ? top : 1e9; top = s.d; who = V; at3 = q; } else if (full) next = Math.min(next, s.d);
+    d = smin(d, s.d, trim ? 4.5 : JOIN[V.name]);
   }
   d = Math.max(d, p[1] - 303);
+  if (posed) {
+    let c = cloth(m);
+    if (c < 1e9 && m[0] < 41) c = smin(c, Math.max(d - 1.3, 121 - m[1], m[1] - 182), 2); // la peau ne traverse jamais le tissu
+    if (c < d + 0.01) {
+      if (!full) return c;
+      let gap = Math.min(Math.abs(p[1] - 126), Math.abs(p[1] - 179.4)); let ink = gap < 3 ? 0.5 : 0;
+      if (p[2] > 0) for (const [w, f] of FOLDS) for (let i = 0; i < f.length - 1; i++) { const a = [...f[i], 0]; const e = sub([...f[i + 1], 0], a); const v = sub([m[0], m[1], 0], a); const t = clamp(dot(v, e) / dot(e, e), 0, 1); const g = Math.hypot(...sub(v, mul(e, t))); if (g < gap) { gap = g; ink = w * Math.sin(Math.PI * clamp((i + t) / (f.length - 1), 0.03, 0.97)); } }
+      return { d: c, part: CLOTH, gap, line: 9, ink, e: -9, seam: 9 };
+    }
+    d = Math.min(d, c);
+  }
   if (!full) return d;
-  if (!who) return { d, part: 0, edge: 9, ink: 0, e: -9 };
-  const s = skin(who, m, who.base(m)); const n = s.near; let gap = s.edge; let { ink } = s; let line = 9;
+  if (!who) { const g = posed && p[0] > 60 ? fist(FORE(p)).gap : 9; return { d, part: 0, gap: g, line: 9, ink: g < 9 ? 0.75 : 0, e: -9 }; }
+  const s = skin(who, at3, who.base(at3)); const n = s.near; let gap = s.edge; let { ink } = s; let line = 9;
   for (const k of who.strokes) {
     const w = s.phi - 360 * Math.round((s.phi - k.mid) / 360); const D = RAD * s.scale; const segs = k.pts.length - 1;
     for (let i = 0; i < segs; i++) {
-      const ax = (k.pts[i][0] - w) * D; const ay = k.pts[i][1] - m[1]; const ex = (k.pts[i + 1][0] - k.pts[i][0]) * D; const ey = k.pts[i + 1][1] - k.pts[i][1];
+      const ax = (k.pts[i][0] - w) * D; const ay = k.pts[i][1] - at3[1]; const ex = (k.pts[i + 1][0] - k.pts[i][0]) * D; const ey = k.pts[i + 1][1] - k.pts[i][1];
       const t = clamp(-(ax * ex + ay * ey) / (ex * ex + ey * ey), 0, 1); const dd = Math.hypot(ax + ex * t, ay + ey * t); const u = (i + t) / segs;
       if (dd < line) { line = dd; if (dd < gap) ink = k.w * Math.sin(Math.PI * clamp(u, 0.02, 0.98)) ** 0.7; }
     }
   }
-  const on = n && n.e > -0.6 ? n.m : null; const part = on ? (on.split && m[1] > on.split[0] ? on.split[1] : on.part) : 'skin';
+  const on = n && n.e > -0.6 ? n.m : null; const part = on ? (on.split && at3[1] > on.split[0] ? on.split[1] : on.part) : 'skin';
   return { d, part: PARTS.indexOf(part), gap: Math.min(gap, line), line, ink, V: who, m: n && n.m, e: n ? n.e : -9, seam: next - top };
 }
+// Distance au bord d'une plaque donnée, pour poser un point dessus
+const edgeOf = (vol, plate_) => (p) => {
+  const m = [Math.abs(p[0]), p[1], p[2]]; let best = null;
+  for (const [V, q, trim] of limbs(p, m)) if (V === vol) { const b = Math.max(V.base(q), trim ? trim(q) : -9); if (!best || b < best.b) best = { b, q }; }
+  const r = vol.frame(best.q); return toPlate(plate_, r.phi / RAD, best.q[1], r.scale).e;
+};
 
 // ---------------------------------------------------------------- MAILLAGE
-const NX = Math.ceil(66 / H); const NY = Math.ceil(306 / H); const NZ = Math.ceil(50 / H); const Y0 = -1; const Z0 = -24;
-const X = (i) => (i - 0.5) * H; // la première colonne de cases est à cheval sur l'axe
-const at = (i, j, k) => (i * (NY + 1) + j) * (NZ + 1) + k;
-const V = new Float32Array((NX + 1) * (NY + 1) * (NZ + 1));
-for (let i = 0; i <= NX; i++) for (let j = 0; j <= NY; j++) for (let k = 0; k <= NZ; k++) V[at(i, j, k)] = field([X(i), Y0 + j * H, Z0 + k * H]);
-const cell = new Map(); const pts = [];
-for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) for (let k = 0; k < NZ; k++) {
-  const c = []; let neg = 0;
-  for (let n = 0; n < 8; n++) { const v = V[at(i + (n & 1), j + ((n >> 1) & 1), k + (n >> 2))]; c.push(v); if (v < 0) neg++; }
-  if (!neg || neg === 8) continue;
-  const s = [0, 0, 0]; let n = 0;
-  for (let a = 0; a < 8; a++) for (const bit of [1, 2, 4]) {
-    const b = a | bit; if (b === a || (c[a] < 0) === (c[b] < 0)) continue;
-    const t = c[a] / (c[a] - c[b]);
-    s[0] += (a & 1) + (bit === 1 ? t : 0); s[1] += ((a >> 1) & 1) + (bit === 2 ? t : 0); s[2] += (a >> 2) + (bit === 4 ? t : 0); n++;
-  }
-  cell.set(at(i, j, k), pts.length);
-  pts.push([i ? X(i + s[0] / n) : 0, Y0 + (j + s[1] / n) * H, Z0 + (k + s[2] / n) * H]);
-}
-const tri = [];
-const quad = (a, b, c, d, flip) => { if ([a, b, c, d].some((q) => q === undefined)) return; tri.push(...(flip ? [a, b, c, a, c, d] : [a, c, b, a, d, c])); };
-for (let i = 0; i < NX; i++) for (let j = 0; j < NY; j++) for (let k = 0; k < NZ; k++) {
-  const v = V[at(i, j, k)] < 0; const g = (x, y, z) => cell.get(at(x, y, z));
-  if (i && j && k && v !== (V[at(i + 1, j, k)] < 0)) quad(g(i, j - 1, k - 1), g(i, j, k - 1), g(i, j, k), g(i, j - 1, k), !v);
-  if (i && k && v !== (V[at(i, j + 1, k)] < 0)) quad(g(i - 1, j, k - 1), g(i - 1, j, k), g(i, j, k), g(i, j, k - 1), !v);
-  if (i && j && v !== (V[at(i, j, k + 1)] < 0)) quad(g(i - 1, j - 1, k), g(i, j - 1, k), g(i, j, k), g(i - 1, j, k), !v);
-}
-if (pts.length > 32767) throw new Error(`trop de points : ${pts.length}`); // le miroir double, indices sur 16 bits
-
 const E = 0.3;
 const slope = (f, p) => [0, 1, 2].map((a) => { const u = [...p]; const v = [...p]; u[a] += E; v[a] -= E; return (f(u) - f(v)) / (2 * E); });
 const settle = (p, times, most) => { let N; for (let s = 0; s < times; s++) { const S = slope(field, p); const l2 = Math.max(0.2, dot(S, S)); N = norm(S); const d = clamp(field(p) / Math.sqrt(l2), -most, most); for (let a = 0; a < 3; a++) p[a] -= N[a] * d; } return N; };
-const out = Buffer.alloc(8 + pts.length * STRIDE + tri.length * 2);
-out.writeUInt32LE(pts.length, 0); out.writeUInt32LE(tri.length, 4);
-const R = (v, a, b) => clamp(Math.round(v), a, b);
-pts.forEach((p, n) => {
+// Un point brut du maillage → [x, y, z, normale x, y, z, trait, encre, creux, muscle, bord]
+function finish(p, H) {
+  if (posed && Math.abs(p[0]) < H * 0.45 && p[1] > 52 && p[1] < 118) p[0] = 0;
   const axis = p[0] === 0; let N = settle(p, 3, 0.7); if (axis) p[0] = 0;
   let f = field(p, true); let onEdge = false;
+  const slide = (g, times, most) => { const q = [...p]; for (let s = 0; s < times; s++) { const S = slope(g, q); const t = sub(S, mul(N, dot(S, N))); const l2 = dot(t, t); if (l2 < 0.05) break; const k = clamp(g(q) / l2, -most, most); for (let a = 0; a < 3; a++) q[a] -= t[a] * k; settle(q, 1, 0.5); } return q; };
   // Rencontre de deux volumes (bras et torse, jambe et torse) : le même soin
-  if (f.V && f.seam < 1.4 && f.seam < f.gap) {
-    const q = [...p]; const g = (w) => field(w, true).seam;
-    for (let s = 0; s < 5; s++) { const S = slope(g, q); const t = sub(S, mul(N, dot(S, N))); const l2 = dot(t, t); if (l2 < 0.05) break; const k = clamp(g(q) / l2, -0.6, 0.6); for (let a = 0; a < 3; a++) q[a] -= t[a] * k; settle(q, 1, 0.5); }
-    if (g(q) < 0.3 && Math.hypot(...sub(q, p)) < H * 0.95 && !axis) { for (let a = 0; a < 3; a++) p[a] = q[a]; f = { ...field(p, true), gap: 0 }; f.ink = p[1] < 138 && p[1] > 122 ? 0 : 0.62 * noise(p[0] * 9, p[1] * 1.4); onEdge = true; }
+  if (f.V && f.seam < 1.4 && f.seam < f.gap && !axis) {
+    const g = (w) => field(w, true).seam ?? 9; const q = slide(g, 5, 0.6);
+    if (g(q) < 0.3 && Math.hypot(...sub(q, p)) < H * 0.95) { p = q; f = { ...field(p, true), gap: 0 }; f.ink = p[1] < 138 && p[1] > 122 ? 0 : 0.62 * noise(p[0] * 9, p[1] * 1.4); onEdge = true; }
   }
   // Un point proche d'un bord de muscle y est posé exactement : couleur et encre restent nettes
   if (!onEdge && f.V && f.gap < H * 0.75) {
-    const free = f.line < Math.abs(f.e); const { V: vol, m } = f;
-    const g = free ? (q) => field(q, true).line : (q) => { const w = [Math.abs(q[0]), q[1], q[2]]; const r = vol.frame(w); return toPlate(m, r.phi / RAD, q[1], r.scale).e; };
-    const q = [...p];
-    for (let s = 0; s < 4; s++) {
-      const S = slope(g, q); const t = sub(S, mul(N, dot(S, N))); const l2 = dot(t, t); if (l2 < 0.05) break;
-      const k = clamp(g(q) / l2, -0.8, 0.8); for (let a = 0; a < 3; a++) q[a] -= t[a] * k; settle(q, 1, 0.5);
-    }
-    if (Math.abs(g(q)) < 0.2 && Math.hypot(...sub(q, p)) < H * 0.95) { if (axis) q[0] = 0; for (let a = 0; a < 3; a++) p[a] = q[a]; f = { ...field(p, true), gap: 0 }; onEdge = !free; }
+    const free = f.line < Math.abs(f.e); const g = free ? (q) => field(q, true).line ?? 9 : edgeOf(f.V, f.m); const q = slide(g, 4, 0.8);
+    if (Math.abs(g(q)) < 0.2 && Math.hypot(...sub(q, p)) < H * 0.95) { if (axis) q[0] = 0; p = q; f = { ...field(p, true), gap: 0 }; onEdge = !free; }
   }
   // Pente prise un peu plus large : des méplats sans grain
   N = norm([0, 1, 2].map((a) => { const u = [...p]; const v = [...p]; u[a] += 0.8; v[a] -= 0.8; return field(u) - field(v); })); if (axis) N = norm([0, N[1], N[2]]);
   let ao = 0; for (const h of [2, 4, 7]) ao += Math.max(0, h - field(add(p, mul(N, h)))) / h; // creux et parties cachées
-  const o = 8 + n * STRIDE;
-  p.forEach((v, a) => out.writeInt16LE(R(v * 100, -32767, 32767), o + a * 2));
-  N.forEach((v, a) => out.writeInt8(R(v * 127, -127, 127), o + 6 + a));
-  out.writeUInt8(R((f.gap ?? 9) * 60, 0, 255), o + 9); out.writeUInt8(R(f.ink * 200, 0, 255), o + 10); out.writeUInt8(R((ao / 3) * 255, 0, 255), o + 11);
-  out.writeUInt8(f.part + (onEdge ? 128 : 0), o + 12);
-});
-// Normales lissées avec les voisines : le passage de la lumière à l'ombre est net, sans dents
-let nor = pts.map((_, n) => [0, 1, 2].map((a) => out.readInt8(8 + n * STRIDE + 6 + a)));
-for (let s = 0; s < 3; s++) {
-  const sum = nor.map((v) => mul(v, 2));
-  for (let i = 0; i < tri.length; i += 3) for (let a = 0; a < 3; a++) { const t = sum[tri[i + a]]; const o = nor[tri[i + ((a + 1) % 3)]]; t[0] += o[0]; t[1] += o[1]; t[2] += o[2]; }
-  nor = sum.map((v, n) => mul(norm(pts[n][0] === 0 ? [0, v[1], v[2]] : v), 127));
+  return [...p, ...N, f.gap ?? 9, f.ink, ao / 3, f.part, onEdge ? 1 : 0];
 }
-nor.forEach((v, n) => v.forEach((c, a) => out.writeInt8(R(c, -127, 127), 8 + n * STRIDE + 6 + a)));
-tri.forEach((v, n) => out.writeUInt16LE(v, 8 + pts.length * STRIDE + n * 2));
-fs.writeFileSync(new URL('../assets/corps.bin', import.meta.url), out);
-console.log(`${pts.length} points, ${tri.length / 3} triangles, ${Math.round(out.length / 1024)} Ko`);
+const WIDE = 11;
+
+if (!isMainThread && workerData && workerData.sculpt) {
+  parentPort.on('message', ({ id, pose, H, o, n, i0, i1, pts }) => {
+    posed = pose; let out;
+    if (pts) { out = new Float32Array((pts.length / 3) * WIDE); for (let i = 0; i < pts.length; i += 3) out.set(finish([pts[i], pts[i + 1], pts[i + 2]], H), (i / 3) * WIDE); } else {
+      out = new Float32Array((i1 - i0) * (n[1] + 1) * (n[2] + 1)); let c = 0;
+      for (let i = i0; i < i1; i++) for (let j = 0; j <= n[1]; j++) for (let k = 0; k <= n[2]; k++) { const y = o[1] + j * H; out[c++] = pose && o[0] + i * H > 62 && (y < 78 || y > 126) ? 9 : field([o[0] + i * H, y, o[2] + k * H]); }
+    }
+    parentPort.postMessage({ id, out }, [out.buffer]);
+  });
+}
+// Le calcul est réparti sur les coeurs, en en laissant deux au reste de l'ordinateur
+async function share(jobs) {
+  const res = []; let next = 0;
+  await Promise.all(Array.from({ length: clamp(os.cpus().length - 2, 1, 6) }, () => new Promise((ok, ko) => {
+    const w = new Worker(new URL(import.meta.url), { workerData: { sculpt: true } });
+    const go = () => { if (next < jobs.length) w.postMessage({ id: next, ...jobs[next++] }); else w.terminate().then(ok); };
+    w.on('message', ({ id, out }) => { res[id] = out; go(); }); w.on('error', ko); go();
+  })));
+  return res;
+}
+
+// Maillage : { v: Float32Array (WIDE nombres par point), tri }. Sans pose, seule la moitié x >= 0.
+export async function sculpt({ H = 1.2, pose = false } = {}) {
+  const o = [pose ? -(Math.round(30 / H) + 0.5) * H : -0.5 * H, pose ? -12 : -1, -24]; const n = [Math.ceil((pose ? 142 : 66) / H), Math.ceil((pose ? 317 : 306) / H), Math.ceil((pose ? 72 : 50) / H)];
+  const grid = await share(Array.from({ length: Math.ceil((n[0] + 1) / 4) }, (_, s) => ({ pose, H, o, n, i0: s * 4, i1: Math.min(n[0] + 1, s * 4 + 4) })));
+  const layer = (n[1] + 1) * (n[2] + 1); const val = (i, j, k) => grid[i >> 2][(i & 3) * layer + j * (n[2] + 1) + k];
+  const key = (i, j, k) => (i * (n[1] + 1) + j) * (n[2] + 1) + k; const cell = new Map(); const pts = [];
+  for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {
+    const c = []; let neg = 0;
+    for (let q = 0; q < 8; q++) { const v = val(i + (q & 1), j + ((q >> 1) & 1), k + (q >> 2)); c.push(v); if (v < 0) neg++; }
+    if (!neg || neg === 8) continue;
+    const s = [0, 0, 0]; let q = 0;
+    for (let a = 0; a < 8; a++) for (const bit of [1, 2, 4]) {
+      const b = a | bit; if (b === a || (c[a] < 0) === (c[b] < 0)) continue;
+      const t = c[a] / (c[a] - c[b]);
+      s[0] += (a & 1) + (bit === 1 ? t : 0); s[1] += ((a >> 1) & 1) + (bit === 2 ? t : 0); s[2] += (a >> 2) + (bit === 4 ? t : 0); q++;
+    }
+    cell.set(key(i, j, k), pts.length / 3);
+    pts.push(i || pose ? o[0] + (i + s[0] / q) * H : 0, o[1] + (j + s[1] / q) * H, o[2] + (k + s[2] / q) * H);
+  }
+  const tri = [];
+  const quad = (a, b, c, d, flip) => { if ([a, b, c, d].some((q) => q === undefined)) return; tri.push(...(flip ? [a, b, c, a, c, d] : [a, c, b, a, d, c])); };
+  for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {
+    const v = val(i, j, k) < 0; const g = (x, y, z) => cell.get(key(x, y, z));
+    if (i + pose && j && k && v !== (val(i + 1, j, k) < 0)) quad(g(i, j - 1, k - 1), g(i, j, k - 1), g(i, j, k), g(i, j - 1, k), !v);
+    if (i && k && v !== (val(i, j + 1, k) < 0)) quad(g(i - 1, j, k - 1), g(i - 1, j, k), g(i, j, k), g(i, j, k - 1), !v);
+    if (i && j && v !== (val(i, j, k + 1) < 0)) quad(g(i - 1, j - 1, k), g(i, j - 1, k), g(i, j, k), g(i - 1, j, k), !v);
+  }
+  const parts = await share(Array.from({ length: Math.ceil(pts.length / 1500) }, (_, s) => ({ pose, H, pts: new Float64Array(pts.slice(s * 1500, s * 1500 + 1500)) })));
+  const v = new Float32Array((pts.length / 3) * WIDE); let at = 0; for (const p of parts) { v.set(p, at); at += p.length; }
+  // Normales lissées avec les voisines : le passage de la lumière à l'ombre est net, sans dents
+  const count = v.length / WIDE; let nor = Array.from({ length: count }, (_, i) => [...v.subarray(i * WIDE + 3, i * WIDE + 6)]);
+  for (let s = 0; s < Math.round(3.6 / H); s++) {
+    const sum = nor.map((q) => mul(q, 2));
+    for (let i = 0; i < tri.length; i += 3) for (let a = 0; a < 3; a++) { const t = sum[tri[i + a]]; const q = nor[tri[i + ((a + 1) % 3)]]; t[0] += q[0]; t[1] += q[1]; t[2] += q[2]; }
+    nor = sum.map((q, i) => norm(v[i * WIDE] === 0 ? [0, q[1], q[2]] : q));
+  }
+  nor.forEach((q, i) => v.set(q, i * WIDE + 3));
+  return { v, tri, count };
+}
+export { WIDE, HEAD_TURN, HEAD_SIZE, CLOTH };
+
+if (isMainThread && process.argv[1] && import.meta.url.endsWith('/corps3d.mjs') && process.argv[1].endsWith('corps3d.mjs')) {
+  const { v, tri, count } = await sculpt();
+  if (count > 32767) throw new Error(`trop de points : ${count}`); // le miroir double, indices sur 16 bits
+  const out = Buffer.alloc(8 + count * STRIDE + tri.length * 2); const R = (x, a, b) => clamp(Math.round(x), a, b);
+  out.writeUInt32LE(count, 0); out.writeUInt32LE(tri.length, 4);
+  for (let i = 0; i < count; i++) {
+    const q = v.subarray(i * WIDE, i * WIDE + WIDE); const o = 8 + i * STRIDE;
+    for (let a = 0; a < 3; a++) { out.writeInt16LE(R(q[a] * 100, -32767, 32767), o + a * 2); out.writeInt8(R(q[3 + a] * 127, -127, 127), o + 6 + a); }
+    out.writeUInt8(R(q[6] * 60, 0, 255), o + 9); out.writeUInt8(R(q[7] * 200, 0, 255), o + 10); out.writeUInt8(R(q[8] * 255, 0, 255), o + 11); out.writeUInt8(q[9] + q[10] * 128, o + 12);
+  }
+  tri.forEach((x, i) => out.writeUInt16LE(x, 8 + count * STRIDE + i * 2));
+  fs.writeFileSync(new URL('../assets/corps.bin', import.meta.url), out);
+  console.log(`${count} points, ${tri.length / 3} triangles, ${Math.round(out.length / 1024)} Ko`);
+}

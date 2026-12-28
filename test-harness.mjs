@@ -1383,6 +1383,16 @@ console.log('== v6.7 : pecs haut / bas, variantes, exercices perso integres ==')
   assert(() => d.settings.volumeGoals.upperChest === 14 && d.settings.volumeGoals.lowerChest === 14, 'Migration : objectif pecs reporte sur haut et bas');
   const bm = await import('./utils/bodyMap.js');
   bm.bodyMapSVG({}, { size: 80 });
+  // Le muscle principal doit être visible dans sa vignette
+  const { TRACE } = await import('./utils/bodyTrace.js');
+  const { muscleThumbSVG } = await import('./utils/bodyMap.js');
+  for (const m of new Set([...Object.keys(TRACE.f.muscles), ...Object.keys(TRACE.b.muscles)])) {
+    const box = document.createElement('div'); box.innerHTML = muscleThumbSVG({ [m]: 1 }, 70);
+    const [x, y, w, h] = box.querySelector('svg').getAttribute('viewBox').split(/[ ,]+/).map(Number);
+    const v = box.querySelector(`use[href="#bm-b-${m}"]`) ? 'b' : 'f'; let seen = 0; let all = 0;
+    for (const path of (TRACE[v].muscles[m] || '').split('z')) { let px = 0; let py = 0; const n = (path.match(/-?[\d.]+/g) || []).map(Number); for (let i = 0; i < n.length; i += 2) { px += n[i]; py += n[i + 1]; all++; if (px > x && px < x + w && py > y && py < y + h) seen++; } }
+    assert(() => all && seen / all > 0.3, `Vignette : ${m} dans le cadre (${seen}/${all})`);
+  }
   assert(() => document.getElementById('bm-f-upperChest') && document.getElementById('bm-f-lowerChest') && !document.getElementById('bm-f-chest'), 'Carte : pecs dessines en deux zones');
 }
 

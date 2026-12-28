@@ -86,18 +86,18 @@
   --safe-t: env(safe-area-inset-top, 0px);
 
   /* Corps dessiné (utils/bodyMap.js) */
-  --body-shade: rgba(18, 16, 15, 0.36);
-  --body-hi: #DEDBD6;
-  --body-lo: #B3AFA9;
+  --body-shade: rgba(18, 16, 15, 0.31);
+  --body-hi: #DFDEDB;
   --body-line: #141312;
-  --body-hair: #55524E;
-  --body-cloth: #5A5855;
+  --body-hair: #757575;
+  --body-fade: #919191;
   /* Personnage de l'accueil, plus sombre pour laisser lire les chiffres */
   --fig-line: #161514;
   --fig-edge: #4A4846;
   --fig-skin: #7C7A77;
   --fig-shade: rgba(20, 18, 17, 0.42);
-  --fig-hair: #565453;
+  --fig-hair: #4E4C4B;
+  --fig-fade: #5E5C5A;
   --fig-cloth: #3D3B3C;
   --track: #38383A;
   --nav-bg: #2C2B2A;
@@ -142,7 +142,8 @@ body.palette-light {
   --fig-edge: #FFFFFF;
   --fig-skin: #C9C5BF;
   --fig-shade: rgba(52, 46, 42, 0.26);
-  --fig-hair: #8A8680;
+  --fig-hair: #757575;
+  --fig-fade: #919191;
   --fig-cloth: #A19D97;
   --work: #B95100;
   --hot: #D93A0E;
@@ -167,12 +168,6 @@ body.palette-light {
   --header-bg: #F7F4EE;
   --scrim: rgba(12, 12, 11, 0.4);
   --shadow-2: 0 18px 40px rgba(12, 12, 11, 0.2);
-  --body-shade: rgba(52, 46, 42, 0.26);
-  --body-hi: #FBF9F6;
-  --body-lo: #DFDBD5;
-  --body-line: #2A2826;
-  --body-hair: #8A8680;
-  --body-cloth: #A19D97;
 }
 
 /* --- Palette claire --- */
