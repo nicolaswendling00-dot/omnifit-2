@@ -5,6 +5,7 @@ import { MUSCLES } from '../data/exercises.js';
 import { weeklySetsByMuscle } from '../utils/math.js';
 import { el, esc, icons, fmtNum, haptic, pageHead, segBar, sparkSVG } from '../utils/ui.js';
 import { bodyMapSVG } from '../utils/bodyMap.js';
+import { body3d } from '../utils/body3d.js';
 import { goToPage, PAGE_WORKOUT } from '../utils/nav.js';
 import {
   gainMap, strengthIndex, signed, median, trendCls, exoThumb, exerciseLookup, workoutRow,
@@ -14,11 +15,9 @@ import {
 const WINDOWS = [[30, '1 mois'], [90, '3 mois'], [365, '1 an']];
 const GROUPS = [...new Set(MUSCLES.map((m) => m.group))];
 const BACK = new Set(['Dos']);
-// Hauteur de chaque groupe sur le dessin (306 de haut) : le remplissage et le
-// zoom s'y calent. x : point d'où part le trait vers la fiche.
-const ZONE = { 'Épaules': [58, 100, 100], Pectoraux: [60, 100, 84], Bras: [88, 152, 104], Tronc: [90, 156, 70], Jambes: [138, 272, 86], Dos: [40, 148, 84] };
 let days = 90;
 let picked = null;   // groupe ouvert (aucun : le corps entier)
+let touched = null;  // muscle touché dans ce groupe : c'est lui qu'on tourne vers soi
 let side = 'f';
 let scanned = false; // le balayage d'arrivée ne se joue qu'une fois
 
@@ -83,26 +82,20 @@ function muscleCard(g) {
 }
 
 // Le corps arrive par un balayage : deux faisceaux le dessinent des pieds à la tête
-function playScan(stage) {
-  const svg = bodyMapSVG({}, { view: 'f', flat: 'var(--kcal)' });
-  const scan = el(`<div class="pr-scan" aria-hidden="true">
-    <div class="rise"><div class="unrise"><div class="pr-fig">${svg}</div></div></div>
-    <svg class="beams" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0,0 L36,100 L45,100Z M0,0 L56,100 L64,100Z M100,0 L64,100 L55,100Z M100,0 L44,100 L36,100Z"/></svg>
-    </div>`);
+function playScan(stage, body) {
+  const beams = el('<svg class="beams" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"><path d="M0,0 L36,100 L45,100Z M0,0 L56,100 L64,100Z M100,0 L64,100 L55,100Z M100,0 L44,100 L36,100Z"/></svg>');
   const skip = el('<button type="button" class="btn btn-secondary btn-sm pr-skip">Passer</button>');
-  stage.append(scan, skip);
+  stage.append(beams, skip);
   stage.classList.add('scanning');
-  const opt = { duration: 1300, easing: 'cubic-bezier(0.45, 0, 0.35, 1)', fill: 'both' };
-  scan.querySelector('.rise').animate([{ transform: 'translate3d(0,100%,0)' }, { transform: 'none' }], opt);
-  scan.querySelector('.unrise').animate([{ transform: 'translate3d(0,-100%,0)' }, { transform: 'none' }], opt);
-  const beams = scan.querySelector('.beams').animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0.04)' }], opt);
   let over = false;
   const stop = () => {
     if (over) return; over = true;
-    skip.remove(); stage.classList.remove('scanning');
-    scan.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, fill: 'both' }).onfinish = () => scan.remove();
+    skip.remove(); beams.remove(); stage.classList.remove('scanning');
+    body.to({ reveal: -10 }, 0); body.to({ scan: 0 }, 320);
   };
-  beams.onfinish = stop;
+  body.to({ reveal: 310, scan: 1, yaw: -1.2 }, 0);
+  body.to({ reveal: -10, yaw: 0 }, 1300);
+  beams.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0.04)' }], { duration: 1300, easing: 'cubic-bezier(0.33, 1, 0.68, 1)', fill: 'both' }).onfinish = stop;
   skip.addEventListener('click', () => { haptic(); stop(); });
 }
 
@@ -112,56 +105,63 @@ function muscleSection(groups) {
   const sec = el(`<section class="pr-mus"><h2 class="big-h">Par muscle</h2>
     <div class="pr-stage no-swipe"></div></section>`);
   const stage = sec.querySelector('.pr-stage');
+  let body = null; // le corps 3D, une fois chargé ; sinon le dessin à plat
+  const choose = (name, muscle) => {
+    if (name === picked && muscle === touched) return;
+    const byKeys = stage.querySelector('.pr-keys:focus-within');
+    picked = name; touched = muscle; haptic(); draw(true);
+    const c = byKeys && stage.querySelector('.mc-head'); if (c) c.focus({ preventScroll: true });
+  };
   const draw = (moves) => {
     const g = groups.find((x) => x.name === picked);
-    if (g) side = BACK.has(g.name) ? 'b' : 'f';
-    const lit = g ? Object.fromEntries(MUSCLES.filter((m) => m.group === g.name).map((m) => [m.id, 1])) : {};
-    const [y0, y1, x] = g ? ZONE[g.name] : [0, 306, 60];
-    const top = (y0 / 306) * 100; const tall = ((y1 - y0) / 306) * 100;
+    const ids = g ? MUSCLES.filter((m) => m.group === g.name).map((m) => m.id) : [];
+    if (g && !body) side = BACK.has(g.name) ? 'b' : 'f';
     stage.classList.toggle('open', !!g);
-    stage.style.setProperty('--mid', `${((y0 + y1) / 612) * 100}%`);
-    stage.innerHTML = `<div class="pr-zoom"><div class="pr-fig">${bodyMapSVG({}, { view: side })}
-        ${g ? `<div class="fill" style="top:${top}%;height:${tall}%"><div class="fill-in" style="height:${(100 / tall) * 100}%;top:${(-top / tall) * 100}%">${bodyMapSVG(lit, { view: side, flat: 'var(--hot)' })}</div></div>` : ''}</div></div>
-      ${g ? '' : `<button type="button" class="round pr-turn" aria-label="Voir ${side === 'f' ? 'le dos' : 'la face'}">${icons.turn}</button><p class="pr-hint">Touche un muscle</p>`}`;
-    // Chaque muscle se touche, au doigt comme au clavier : un arrêt par groupe
-    const seen = new Set();
-    stage.querySelectorAll('.pr-fig > svg [data-m]').forEach((u) => {
-      const m = MUSCLES.find((k) => k.id === u.dataset.m); if (!m) return;
-      u.dataset.g = m.group;
-      if (seen.has(m.group)) return; seen.add(m.group);
-      u.setAttribute('role', 'button'); u.setAttribute('tabindex', '0'); u.setAttribute('aria-label', m.group);
-    });
-    stage.firstElementChild.parentNode.querySelectorAll('.pr-fig > svg').forEach((v) => v.removeAttribute('aria-hidden'));
-    if (g) {
-      const card = muscleCard(g);
-      card.querySelector('.mc-close').addEventListener('click', () => { picked = null; haptic(); draw(true); });
-      const line = el(`<svg class="callout" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M${50 + (x - 60) * 0.55},40 L82,62 L82,100" vector-effect="non-scaling-stroke"/></svg>`);
-      stage.append(line, card);
-      if (moves && canMove()) {
-        const ease = 'cubic-bezier(0.32, 0.72, 0, 1)';
-        const up = { duration: 520, easing: ease, fill: 'backwards' };
-        stage.querySelector('.fill').animate([{ transform: 'translate3d(0,100%,0)' }, { transform: 'none' }], up);
-        stage.querySelector('.fill-in').animate([{ transform: `translate3d(0,${-tall}%,0)` }, { transform: 'none' }], up);
-        stage.querySelector('.pr-zoom').animate([{ transform: 'none' }, { transform: 'none', offset: 0.35 }, {}], { duration: 900, easing: ease });
-        line.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 620, fill: 'backwards' });
-        card.animate([{ opacity: 0, transform: 'translate3d(0,40px,0)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: 640, easing: ease, fill: 'backwards' });
-      }
+    stage.querySelectorAll(':scope > :not(.pr-3d)').forEach((n) => n.remove());
+    if (!body) {
+      stage.append(el(`<div class="pr-fig">${bodyMapSVG({}, { view: side })}${g ? bodyMapSVG(Object.fromEntries(ids.map((id) => [id, 1])), { view: side, flat: 'var(--hot)' }) : ''}</div>`));
+      stage.querySelectorAll('.pr-fig [data-m]').forEach((u) => { const m = MUSCLES.find((k) => k.id === u.dataset.m); if (m) u.dataset.g = m.group; });
     }
+    // Les mêmes choix au clavier et pour un lecteur d'écran
+    const keys = el(`<div class="pr-keys">${groups.map((x) => `<button type="button" class="btn btn-secondary btn-sm" aria-pressed="${x.name === picked}">${x.name}</button>`).join('')}</div>`);
+    keys.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => choose(groups[i].name, null)));
+    stage.append(keys);
+    if (!g) {
+      const turn = el(`<button type="button" class="round pr-turn" aria-label="${body ? 'Retourner le corps, flèches pour le faire tourner' : `Voir ${side === 'f' ? 'le dos' : 'la face'}`}">${icons.turn}</button>`);
+      turn.addEventListener('click', () => { haptic(); if (body) body.turn(Math.PI, -body.state.pitch); else { side = side === 'f' ? 'b' : 'f'; draw(); } });
+      turn.addEventListener('keydown', (e) => {
+        const k = { ArrowLeft: [-0.4, 0], ArrowRight: [0.4, 0], ArrowUp: [0, -0.3], ArrowDown: [0, 0.3] }[e.key];
+        if (k && body) { e.preventDefault(); body.turn(...k); }
+      });
+      stage.append(el(`<p class="pr-hint">${body ? 'Fais tourner le corps, touche un muscle' : 'Touche un muscle'}</p>`), turn);
+      if (body) { body.light([]); body.frame(null, moves); }
+      return;
+    }
+    const card = muscleCard(g);
+    card.querySelector('.mc-close').addEventListener('click', () => { picked = null; touched = null; haptic(); draw(true); });
+    stage.append(card);
+    if (body) {
+      stage.append(el('<svg class="callout" aria-hidden="true"><path/></svg>'));
+      body.light(ids); body.frame(touched ? [touched] : ids, moves);
+    }
+    if (moves && canMove()) card.animate([{ opacity: 0, transform: 'translate3d(0,40px,0)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: body ? 420 : 0, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'backwards' });
   };
-  const open = (t) => {
-    const u = t.closest && t.closest('[data-g]');
-    if (!u || u.dataset.g === picked) return false;
-    picked = u.dataset.g; haptic(); draw(true);
-    const c = stage.querySelector('.mc-head'); if (c) c.focus({ preventScroll: true });
-    return true;
+  // Le trait suit le muscle pendant que le corps tourne
+  const follow = (at) => {
+    const p = stage.querySelector('.callout path'); if (!p || !at) return;
+    const w = stage.clientWidth; p.setAttribute('d', `M${at[0]},${at[1]} L${w * 0.82},${Math.max(200, at[1] + 30)} L${w * 0.82},260`);
   };
-  stage.addEventListener('click', (e) => {
-    if (e.target.closest('.pr-turn')) { side = side === 'f' ? 'b' : 'f'; haptic(); draw(); return; }
-    open(e.target);
-  });
-  stage.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && open(e.target)) e.preventDefault(); });
+  stage.addEventListener('click', (e) => { const u = e.target.closest('.pr-fig [data-g]'); if (u) choose(u.dataset.g, null); });
   draw();
-  return { sec, stage };
+  const solid = body3d();
+  const ready = solid ? solid.ready.then(() => {
+    if (!stage.isConnected) return null;
+    body = solid;
+    body.mount(stage, { pick: (id) => { const m = MUSCLES.find((k) => k.id === id); if (m) choose(m.group, id); }, move: follow });
+    draw();
+    return body;
+  }).catch((e) => { console.warn('Corps 3D indisponible', e); return null; }) : Promise.resolve(null);
+  return { sec, stage, ready };
 }
 
 export function render(container) {
@@ -191,14 +191,15 @@ export function render(container) {
   const mus = muscleSection(groups);
   root.appendChild(mus.sec);
   // Le balayage attend que la page soit vraiment à l'écran
-  if (!scanned && !picked && canMove() && window.IntersectionObserver) {
+  mus.ready.then((body) => {
+    if (!body || scanned || picked || !canMove() || !window.IntersectionObserver) return;
     const io = new IntersectionObserver((seen) => {
-      if (scanned || !seen.some((x) => x.isIntersecting)) return;
+      if (scanned || picked || !seen.some((x) => x.isIntersecting)) return;
       scanned = true; io.disconnect();
-      if (mus.stage.isConnected && canMove()) playScan(mus.stage);
+      if (mus.stage.isConnected && canMove()) playScan(mus.stage, body);
     }, { threshold: 0.6 });
     io.observe(mus.stage);
-  }
+  });
 
   // Par séance : la force d'ensemble, puis chaque séance
   const recent = [...store.userData.workouts].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);

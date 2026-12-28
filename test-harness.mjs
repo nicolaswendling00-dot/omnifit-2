@@ -1517,6 +1517,21 @@ console.log('== v13.4 : seance en un toucher, annuler, bilan ==');
   store.userData = JSON.parse(keep); store.persist();
 }
 
+console.log('== Corps 3D ==');
+{
+  const { readModel, litOf, PARTS } = await import('./utils/body3d.js');
+  const f = fs.readFileSync('./assets/corps.bin'); const m = readModel(f.buffer.slice(f.byteOffset, f.byteOffset + f.length));
+  const { MUSCLES } = await import('./data/exercises.js');
+  const got = new Set(m.part);
+  assert(MUSCLES.every((x) => got.has(PARTS.indexOf(x.id))), 'Corps 3D : chaque muscle est sculpté');
+  assert(m.count < 65536 && m.index.every((i) => i < m.count), 'Corps 3D : maillage lisible sur 16 bits');
+  let vol = 0; const p = (i, a) => m.xyz[i * 3 + a];
+  for (let i = 0; i < m.index.length; i += 3) { const [a, b, c] = m.index.subarray(i, i + 3); vol += p(a, 0) * (p(b, 1) * p(c, 2) - p(b, 2) * p(c, 1)) - p(a, 1) * (p(b, 0) * p(c, 2) - p(b, 2) * p(c, 0)) + p(a, 2) * (p(b, 0) * p(c, 1) - p(b, 1) * p(c, 0)); }
+  assert(Math.abs(vol / 6) > 150000, 'Corps 3D : volume plein, les deux moitiés dans le même sens');
+  const lit = litOf(m, ['biceps'], new Uint8Array(m.count)); const bi = PARTS.indexOf('biceps');
+  assert(lit.some((v) => v === 255) && lit.every((v, i) => v !== 255 || m.part[i] === bi || m.verts[i * 12 + 9] === 0), 'Corps 3D : seul le muscle choisi se colore');
+}
+
 console.log('== OmniFit 2 : progression, sans rangs, reprise des données ==');
 {
   const keep = JSON.stringify(store.userData);
@@ -1533,7 +1548,7 @@ console.log('== OmniFit 2 : progression, sans rangs, reprise des données ==');
   const box = document.createElement('div'); document.body.appendChild(box);
   progress.render(box); assert(box.querySelector('h1').textContent === 'Progression' && /Jambes/i.test(box.textContent), 'Progression : page affichée');
   box.querySelector('[data-g="Jambes"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-  assert(() => box.querySelector('.mus-card .mc-head b').textContent === 'Jambes' && box.querySelector('.fill'), 'Progression : toucher un muscle ouvre sa fiche');
+  assert(() => box.querySelector('.mus-card .mc-head b').textContent === 'Jambes' && box.querySelectorAll('.pr-fig svg').length === 2, 'Progression : toucher un muscle ouvre sa fiche');
   box.querySelector('.mc-close').click();
   assert(() => !box.querySelector('.mus-card') && box.querySelector('.pr-turn'), 'Progression : la croix rend le corps entier');
   {
