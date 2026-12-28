@@ -1519,7 +1519,7 @@ console.log('== v13.4 : seance en un toucher, annuler, bilan ==');
 
 console.log('== Corps 3D ==');
 {
-  const { readModel, litOf, PARTS } = await import('./utils/body3d.js');
+  const { readModel, litOf, PARTS, STRIDE } = await import('./utils/body3d.js');
   const f = fs.readFileSync('./assets/corps.bin'); const m = readModel(f.buffer.slice(f.byteOffset, f.byteOffset + f.length));
   const { MUSCLES } = await import('./data/exercises.js');
   const got = new Set(m.part);
@@ -1529,7 +1529,7 @@ console.log('== Corps 3D ==');
   for (let i = 0; i < m.index.length; i += 3) { const [a, b, c] = m.index.subarray(i, i + 3); vol += p(a, 0) * (p(b, 1) * p(c, 2) - p(b, 2) * p(c, 1)) - p(a, 1) * (p(b, 0) * p(c, 2) - p(b, 2) * p(c, 0)) + p(a, 2) * (p(b, 0) * p(c, 1) - p(b, 1) * p(c, 0)); }
   assert(Math.abs(vol / 6) > 150000, 'Corps 3D : volume plein, les deux moitiés dans le même sens');
   const lit = litOf(m, ['biceps'], new Uint8Array(m.count)); const bi = PARTS.indexOf('biceps');
-  assert(lit.some((v) => v === 255) && lit.every((v, i) => v !== 255 || m.part[i] === bi || m.verts[i * 12 + 9] === 0), 'Corps 3D : seul le muscle choisi se colore');
+  assert(lit.some((v) => v === 255) && lit.every((v, i) => v !== 255 || m.part[i] === bi || m.verts[i * STRIDE + 12] > 127), 'Corps 3D : seul le muscle choisi se colore');
 }
 
 console.log('== OmniFit 2 : progression, sans rangs, reprise des données ==');

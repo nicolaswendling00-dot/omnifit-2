@@ -93,8 +93,9 @@ function playScan(stage, body) {
     skip.remove(); beams.remove(); stage.classList.remove('scanning');
     body.to({ reveal: -10 }, 0); body.to({ scan: 0 }, 320);
   };
-  body.to({ reveal: 310, scan: 1, yaw: -1.2 }, 0);
-  body.to({ reveal: -10, yaw: 0 }, 1300);
+  const { yaw } = body.state;
+  body.to({ reveal: 310, scan: 1, yaw: yaw - 1.4 }, 0);
+  body.to({ reveal: -10, yaw }, 1300);
   beams.animate([{ transform: 'scaleY(1)' }, { transform: 'scaleY(0.04)' }], { duration: 1300, easing: 'cubic-bezier(0.33, 1, 0.68, 1)', fill: 'both' }).onfinish = stop;
   skip.addEventListener('click', () => { haptic(); stop(); });
 }
@@ -103,8 +104,9 @@ const canMove = () => !!document.body.animate && !(window.matchMedia && window.m
 
 function muscleSection(groups) {
   const sec = el(`<section class="pr-mus"><h2 class="big-h">Par muscle</h2>
-    <div class="pr-stage no-swipe"></div></section>`);
+    <div class="pr-stage no-swipe"><div class="pr-view"></div></div></section>`);
   const stage = sec.querySelector('.pr-stage');
+  const view = stage.firstElementChild; // s'arrête au bord de la fiche : le corps ne peut pas la recouvrir
   let body = null; // le corps 3D, une fois chargé ; sinon le dessin à plat
   const choose = (name, muscle) => {
     if (name === picked && muscle === touched) return;
@@ -117,9 +119,9 @@ function muscleSection(groups) {
     const ids = g ? MUSCLES.filter((m) => m.group === g.name).map((m) => m.id) : [];
     if (g && !body) side = BACK.has(g.name) ? 'b' : 'f';
     stage.classList.toggle('open', !!g);
-    stage.querySelectorAll(':scope > :not(.pr-3d)').forEach((n) => n.remove());
+    stage.querySelectorAll(':scope > :not(.pr-view), .pr-fig').forEach((n) => n.remove());
     if (!body) {
-      stage.append(el(`<div class="pr-fig">${bodyMapSVG({}, { view: side })}${g ? bodyMapSVG(Object.fromEntries(ids.map((id) => [id, 1])), { view: side, flat: 'var(--hot)' }) : ''}</div>`));
+      view.append(el(`<div class="pr-fig">${bodyMapSVG({}, { view: side })}${g ? bodyMapSVG(Object.fromEntries(ids.map((id) => [id, 1])), { view: side, flat: 'var(--hot)' }) : ''}</div>`));
       stage.querySelectorAll('.pr-fig [data-m]').forEach((u) => { const m = MUSCLES.find((k) => k.id === u.dataset.m); if (m) u.dataset.g = m.group; });
     }
     // Les mêmes choix au clavier et pour un lecteur d'écran
@@ -149,7 +151,7 @@ function muscleSection(groups) {
   // Le trait suit le muscle pendant que le corps tourne
   const follow = (at) => {
     const p = stage.querySelector('.callout path'); if (!p || !at) return;
-    const w = stage.clientWidth; p.setAttribute('d', `M${at[0]},${at[1]} L${w * 0.82},${Math.max(200, at[1] + 30)} L${w * 0.82},260`);
+    const w = stage.clientWidth; p.setAttribute('d', `M${at[0]},${at[1]} L${w * 0.82},${Math.max(200, at[1] + 30)} L${w * 0.82},250`);
   };
   stage.addEventListener('click', (e) => { const u = e.target.closest('.pr-fig [data-g]'); if (u) choose(u.dataset.g, null); });
   draw();
@@ -157,7 +159,7 @@ function muscleSection(groups) {
   const ready = solid ? solid.ready.then(() => {
     if (!stage.isConnected) return null;
     body = solid;
-    body.mount(stage, { pick: (id) => { const m = MUSCLES.find((k) => k.id === id); if (m) choose(m.group, id); }, move: follow });
+    body.mount(view, { pick: (id) => { const m = MUSCLES.find((k) => k.id === id); if (m) choose(m.group, id); }, move: follow });
     draw();
     return body;
   }).catch((e) => { console.warn('Corps 3D indisponible', e); return null; }) : Promise.resolve(null);
