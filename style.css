@@ -20,7 +20,7 @@
   --surface: #141413;
   --surface-2: #1C1C1A;
   --surface-3: #282826;
-  --band: #20201F;             /* bandeaux pleine largeur */
+  --band: #1E1E1E;             /* bandeaux pleine largeur */
   --card-in: #050505;          /* intérieur des cartes à liseré */
   --line: rgba(245, 239, 230, 0.08);
   --line-2: rgba(245, 239, 230, 0.16);
@@ -34,8 +34,10 @@
   --on-cream: #0C0C0B;
 
   /* Une couleur par domaine */
-  --steps: #F2BF56;
-  --kcal: #1AB2AE;
+  --steps: #EFBB53;
+  --kcal: #0AA1AB;
+  --kcal-a: #06777F;
+  --kcal-hi: #6ECBD3;
   --work: #FF8A1F;
   --hot: #FF4A1C;
   --flame: #F4683A;
@@ -57,7 +59,7 @@
 
   --success: #34D058;
   --danger: #FF5A3C;
-  --warning: #F2BF56;
+  --warning: #FF9D00;
   --water: #1AB2AE;
   --sk-warmup: #F2BF56;
   --sk-drop: #1AB2AE;
@@ -90,16 +92,31 @@
   --body-line: #141312;
   --body-hair: #55524E;
   --body-cloth: #5A5855;
+  /* Personnage de l'accueil, plus sombre pour laisser lire les chiffres */
+  --fig-line: #161514;
+  --fig-edge: #4A4846;
+  --fig-skin: #7C7A77;
+  --fig-shade: rgba(20, 18, 17, 0.42);
+  --fig-hair: #565453;
+  --fig-cloth: #3D3B3C;
+  --track: #38383A;
+  --nav-bg: #2C2B2A;
+  --nav-on: #0F0F0E;
+  --cap-a: #3A3937;
+  --cap-b: #242322;
+  --cell: #1B1A19;
+  --cell-mid: #3C372E;
+  --cell-on: #3C372E;
 }
 
 /* Palette claire : même encre, papier crème */
 body.palette-light {
-  --bg: #F7F4EE;
+  --bg: #F4F2F0;
   --surface: #FDFBF7;
   --surface-2: #EEE9E0;
   --surface-3: #E2DCD1;
   --band: #EDE7DC;
-  --card-in: #FBF8F2;
+  --card-in: #EFEAE2;
   --line: rgba(12, 12, 11, 0.1);
   --line-2: rgba(12, 12, 11, 0.2);
   --btn-fill: rgba(12, 12, 11, 0.08);
@@ -110,7 +127,23 @@ body.palette-light {
   --cream: #0C0C0B;
   --on-cream: #F7F4EE;
   --steps: #A5740C;
-  --kcal: #0B817E;
+  --kcal: #0A7780;
+  --kcal-a: #075C63;
+  --kcal-hi: #2E9EA8;
+  --track: #D3CEC6;
+  --nav-bg: #FFFFFF;
+  --nav-on: #E6E1D9;
+  --cap-a: #FFFFFF;
+  --cap-b: #E8E3DB;
+  --cell: #F5EEE6;
+  --cell-mid: #CEC4AE;
+  --cell-on: #E3DAC8;
+  --fig-line: #2A2826;
+  --fig-edge: #FFFFFF;
+  --fig-skin: #C9C5BF;
+  --fig-shade: rgba(52, 46, 42, 0.26);
+  --fig-hair: #8A8680;
+  --fig-cloth: #A19D97;
   --work: #B95100;
   --hot: #D93A0E;
   --flame: #C9430F;

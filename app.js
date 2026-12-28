@@ -6,7 +6,7 @@ import { render as renderProgress } from './modules/progress.js';
 import { applyTheme, openProfileModal, openExportModal } from './modules/settings.js';
 import { setNavigator, setDateListener } from './utils/nav.js';
 import { store, parseStepsPayload, todayISO } from './utils/storage.js';
-import { toast } from './utils/ui.js';
+import { toast, closePages } from './utils/ui.js';
 
 const PAGES = [
   { id: 'page-home', render: renderHome },
@@ -71,6 +71,7 @@ function place(index, dragPx = 0, animate = true, ms = 360) {
 appContainer.addEventListener('transitionend', (e) => { if (e.target === appContainer) settle(); });
 
 function goTo(index, ms = 360) {
+  closePages();
   index = Math.max(0, Math.min(PAGES.length - 1, index));
   currentPage = index;
   document.body.dataset.page = index;
@@ -102,7 +103,9 @@ setNavigator(goTo);
 setDateListener(markAllStale);
 
 document.querySelectorAll('.nav-btn').forEach((btn, i) => {
-  btn.addEventListener('click', () => { 
+  btn.addEventListener('click', () => {
+    const over = document.querySelector('.subpage.on');
+    if (over) { over._close(i !== currentPage); if (i === currentPage) return; }
     if (i !== currentPage) goTo(i);
     else if (pageEls[i].scrollTo) pageEls[i].scrollTo({ top: 0, behavior: 'smooth' }); // onglet déjà ouvert : retour en haut
   });

@@ -37,6 +37,12 @@ const ICONS_LINE = {
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="16" rx="2"/><path d="M3 9h18M8 2.5v4M16 2.5v4"/></svg>',
   book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H19v15H6a2 2 0 0 0-2 2Z"/><path d="M4 19.5A2 2 0 0 1 6 18h13v3H6a2 2 0 0 1-2-1.5Z"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>',
+  walk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="13" cy="3.6" r="2" fill="currentColor" stroke="none"/><path d="M12.6 8 11 14l3.6 3 1 5M11 14l-1.200 4L7 22M12.600 8 8.600 10l-1 3.500M12.600 8l2.200 3.400 3.200 1"/></svg>',
+  burn: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12.500 1.500c.6 4 6.500 6.300 6.500 12.700A7.100 7.100 0 0 1 12 21.500a7.100 7.100 0 0 1-7-7.300c0-2.900 1.300-5 2.900-6.600.2 1.500.8 2.500 1.700 3 .1-3.600.9-6.700 2.900-9.100Zm-.3 11.300c-1.600 1.200-2.500 2.400-2.500 3.900a2.500 2.500 0 0 0 5 0c0-1.600-1.100-2.600-2.500-3.900Z"/></svg>',
+  mass: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2.500a3.700 3.700 0 0 1 3.400 5.200h1.900a1.700 1.700 0 0 1 1.600 1.300l2.300 10a1.700 1.700 0 0 1-1.600 2H4.400a1.700 1.700 0 0 1-1.600-2l2.300-10a1.700 1.700 0 0 1 1.600-1.300h1.900A3.700 3.700 0 0 1 12 2.500Zm0 2.200a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3Z"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="M9 10.500h3.200V18M8.500 18h7.400"/><circle cx="11.800" cy="5.800" r="1.300" fill="currentColor" stroke="none"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2.500 2.900 6.300 6.900.8-5.100 4.700 1.400 6.800L12 17.700l-6.100 3.400 1.400-6.800L2.200 9.600l6.900-.8Z"/></svg>',
+  turn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.500 9.500C19.400 7.400 16 6 12 6c-4.700 0-8.500 2-8.500 4.500S7.300 15 12 15h1"/><path d="m10 11.500 3.500 3.500-3.500 3.500"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>',
 };
 
@@ -64,9 +70,9 @@ export function esc(value) {
 }
 
 // Décimale à la française : 75.9 → « 75,9 »
-export const fmtNum = (v) => String(v).replace('.', ',');
+export const fmtNum = (v) => String(v);
 // Entier avec espace des milliers : 10 000
-export const fmtInt = (v) => Math.round(v).toLocaleString('fr-FR');
+export const fmtInt = (v) => String(Math.round(v));
 
 export function haptic() {
   if (navigator.vibrate) navigator.vibrate(10);
@@ -195,6 +201,7 @@ export function closeAllOverlays() {
   // `.picker-overlay` (navigateur d'exercices, calendrier complet) compte aussi :
   // il est en z-index 150 et recouvrirait la séance, qui est en 90.
   document.querySelectorAll('.scrim, .picker-overlay').forEach((s) => s.remove());
+  closePages();
   document.body.classList.remove('overlay-open');
 }
 
@@ -370,7 +377,7 @@ export function openSheet({ title, content, onClose = null, headerAction = null,
 if (typeof document !== 'undefined') {
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    const top = [...document.querySelectorAll('.scrim')].pop();
+    const top = [...document.querySelectorAll('.scrim')].pop() || document.querySelector('.subpage.on');
     if (top && top._close) top._close();
   });
 }
@@ -590,6 +597,53 @@ export function pageBars(view, commit) {
   });
 }
 
+// ---------- Page posée par dessus un onglet ----------
+// Elle arrive de la droite, l'onglet recule un peu, la barre du bas reste là.
+// On la quitte par la flèche, en tirant depuis le bord gauche, ou par la barre.
+export function openPage({ title, content, right = null, onClose = null }) {
+  closePages();
+  const page = el(`<section class="subpage" role="dialog" aria-label="${esc(title)}">
+    <div class="sp-scroll"><header class="page-head">
+      <div class="ph-side"><button type="button" class="round sp-back" aria-label="Retour">${ARROW_L}</button></div>
+      <h2>${esc(title)}</h2>
+      <div class="ph-side ph-right">${right ? `<button type="button" class="round sp-act" aria-label="${esc(right.label)}">${right.icon}</button>` : ''}</div>
+    </header></div></section>`);
+  page.firstElementChild.appendChild(content);
+  const under = document.getElementById('app-container');
+  let closed = false;
+  const close = (still = false) => {
+    if (closed) return;
+    closed = true;
+    page.style.transform = ''; page.style.transition = '';
+    page.classList.remove('on');
+    document.body.classList.remove('has-subpage');
+    if (under) under.inert = false;
+    if (still === true) page.remove(); else setTimeout(() => page.remove(), 400);
+    if (onClose) onClose();
+  };
+  page._close = close;
+  page.querySelector('.sp-back').addEventListener('click', () => { haptic(); close(); });
+  if (right) page.querySelector('.sp-act').addEventListener('click', right.onClick);
+  let x0 = null; let dx = 0;
+  page.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX < 28 ? e.touches[0].clientX : null; dx = 0; }, { passive: true });
+  page.addEventListener('touchmove', (e) => {
+    if (x0 == null) return;
+    if (e.cancelable) e.preventDefault(); // sinon le navigateur fait aussi son « retour » et quitte l'appli
+    dx = Math.max(0, e.touches[0].clientX - x0);
+    page.style.transition = 'none'; page.style.transform = `translate3d(${dx}px,0,0)`;
+  }, { passive: false });
+  const end = () => { if (x0 == null) return; x0 = null; if (dx > 90) close(); else { page.style.transition = ''; page.style.transform = ''; } };
+  page.addEventListener('touchend', end); page.addEventListener('touchcancel', end);
+  document.body.appendChild(page);
+  void page.offsetWidth; // position de départ peinte avant de glisser
+  page.classList.add('on');
+  document.body.classList.add('has-subpage');
+  if (under) under.inert = true;
+  page.querySelector('.sp-back').focus({ preventScroll: true });
+  return { close, page };
+}
+export function closePages() { document.querySelectorAll('.subpage').forEach((p) => p._close && p._close(true)); }
+
 // ---------- Pièces communes de l'interface ----------
 // Tête d'onglet : titre au centre, boutons ronds de chaque côté. Deux boutons à
 // droite partagent une même capsule. items : [{ id, icon, label }]
@@ -604,17 +658,19 @@ export function pageHead({ title, left = [], right = [] }) {
 
 // Jauge à coupe oblique. Sous l'objectif : ce qui est fait, puis le reste en
 // sourdine. Au delà : la coupe marque l'objectif, l'excédent continue plus clair.
-export function gaugeBar(v, goal) {
+// base : l'objectif d'avant régulation, la part retirée est hachurée au bout.
+export function gaugeBar(v, goal, base = 0) {
   const over = goal > 0 && v > goal;
-  const p = over ? goal / v : Math.max(0, v / (goal || 1));
-  return `<span class="gauge${over ? ' over' : ''}" style="--p:${(p * 100).toFixed(1)}%"><i></i><u></u></span>`;
+  const full = Math.max(v, goal * 1.06, base) || 1; // la coupe marque l'objectif, un peu avant le bout
+  const pc = (x) => `${((Math.max(0, x) / full) * 100).toFixed(1)}%`;
+  return `<span class="gauge${over ? ' over' : ''}" style="--p:${pc(Math.min(v, goal))};--g:${pc(goal)}">${!over && base > goal ? '<em></em>' : ''}<i></i><u></u></span>`;
 }
 const gap = (v, goal) => { const d = Math.round(v - goal); return `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmtInt(Math.abs(d))}`; };
-// Grand chiffre, jauge, objectif et écart (à zéro, l'écart répéterait l'objectif). tw : clé d'animation (tweenValues)
-export function metricHTML({ value, goal, unit, tw = '' }) {
+// Grand chiffre, jauge, objectif et écart. tw : clé d'animation (tweenValues)
+export function metricHTML({ value, goal, unit, tw = '', base = 0 }) {
   return `<b class="num m-big"${tw ? ` data-tw="${tw}"` : ''}>${fmtInt(value)}</b>
-    ${gaugeBar(value, goal)}
-    <span class="m-foot"><span>sur <b>${fmtInt(goal)}</b> ${unit}</span>${value > 0 ? `<span><b>${gap(value, goal)}</b> ${unit}</span>` : ''}</span>`;
+    ${gaugeBar(value, goal, base)}
+    <span class="m-foot"><span>sur <b>${fmtInt(goal)}</b> ${unit}</span><span class="m-gap"><b>${gap(value, goal)}</b> ${unit}</span></span>`;
 }
 export const gapText = gap;
 
@@ -649,8 +705,8 @@ export function dateBar({ mark = null, onChange }) {
   const now = isViewingToday();
   const bar = el(`<div class="date-bar">
     <button type="button" class="round sm date-prev" aria-label="Jour précédent">${ARROW_L}</button>
-    <button type="button" class="date-pick" aria-haspopup="dialog" aria-expanded="false" aria-label="${fmtDateLong(iso)}${now ? ', aujourd\'hui' : ''}, choisir un jour">${dt.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })}</button>
-    <span class="date-next">${now ? '' : `<button type="button" class="round sm date-back" aria-label="Revenir à aujourd'hui">${icons.last}</button><button type="button" class="round sm date-fwd" aria-label="Jour suivant">${icons.chevron}</button>`}</span>
+    <button type="button" class="date-pick" aria-haspopup="dialog" aria-expanded="false" aria-label="${fmtDateLong(iso)}${now ? ', aujourd\'hui' : ''}, choisir un jour">${now ? 'Aujourd\'hui' : dt.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'short' })}</button>
+    <span class="date-next">${now ? '' : `<button type="button" class="round sm date-back" aria-label="Revenir à aujourd'hui">${icons.last}</button>`}<button type="button" class="round sm date-fwd" aria-label="Jour suivant" ${now ? 'disabled' : ''}>${icons.chevron}</button></span>
   </div>`);
   const change = (d) => { if (setViewDate(d)) { haptic(); onChange(); } };
   const shift = (n) => { const d = new Date(dt); d.setDate(d.getDate() + n); change(isoLocal(d)); };

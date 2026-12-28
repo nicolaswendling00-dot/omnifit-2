@@ -1,13 +1,14 @@
 // OmniFit : page Aujourd'hui. Le corps à gauche, la journée à droite.
 import { store, todayISO } from '../utils/storage.js';
 import { PHASES, phaseOf, setPhase, trendAt } from '../utils/systeme.js';
-import { el, esc, icons, openModal, openSheet, toast, haptic, makeChart, fmtDateFull, attachSwipeToDelete, dateBar, metricHTML, periodRange, PERIODS, periodHead, attachPeriodPager, fmtNum, openDayPicker, tweenValues } from '../utils/ui.js';
+import { el, esc, icons, openModal, openSheet, toast, haptic, makeChart, fmtDateFull, attachSwipeToDelete, dateBar, metricHTML, periodRange, PERIODS, periodHead, attachPeriodPager, fmtNum, openDayPicker, openPage, tweenValues } from '../utils/ui.js';
 import { lineChartOptions, lineDataset } from '../utils/charts.js';
-import { goToPage, PAGE_NUTRITION, PAGE_WORKOUT, getViewDate, setViewDate, isViewingToday } from '../utils/nav.js';
+import { goToPage, PAGE_WORKOUT, getViewDate, setViewDate, isViewingToday } from '../utils/nav.js';
 import { weeklySetsByMuscle } from '../utils/math.js';
-import { bodyMapSVG, bestView, isLegDay } from '../utils/bodyMap.js';
+import { bodyMapSVG, bestView, homeFigureSVG, isLegDay } from '../utils/bodyMap.js';
 import { exerciseLookup, openStartSessionSheet, openWorkoutDetail, recordsBetween, suggestRoutine, routinePlan, workoutTitle, workoutIntensity } from './workout.js';
-import { macroGoalsFor, coachState, renderCoachCard, openAddFood } from './nutrition.js';
+import { macroGoalsFor, coachState, renderCoachCard } from './nutrition.js';
+import { baseGoal, openCaloriesPage } from './calories.js';
 import { openSettings } from './settings.js';
 import { openStepsSheet, openLogStepsModal, stepGoalFor } from './activity.js';
 
@@ -195,7 +196,7 @@ function renderWeightChart(canvas, R, still = false) {
   const options = lineChartOptions({ legend: false, ySuffix: ' kg', yTicks: 4, xTicks: 5 });
   // Survol : la valeur avec son unité (kg pour le poids et la tendance, kcal)
   options.plugins.tooltip.callbacks = {
-    label: (c) => `${c.dataset.label} : ${c.parsed.y.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ${c.dataset.label === 'Calories' ? 'kcal' : 'kg'}`,
+    label: (c) => `${c.dataset.label} : ${Math.round(c.parsed.y * 10) / 10} ${c.dataset.label === 'Calories' ? 'kcal' : 'kg'}`,
   };
   const i0 = days.indexOf(R.start);
   Object.assign(options.scales.x, { type: 'linear', min: i0, max: i0 + nDays - 1 });
@@ -236,27 +237,6 @@ function entryStreak() {
 }
 const FLAME = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2c.6 3.4-1 5-2.6 6.9C9 10.8 7 12.6 7 15.6 7 19.2 9.6 22 12.4 22c3.6 0 6.1-2.6 6.1-6 0-2.4-1-4.2-2.2-5.8-.3 1.5-1 2.5-2.1 3C14.8 9.3 15.6 5 13.2 2Z"/></svg>';
 
-// Menu du bouton + de l'accueil
-function openAddMenu(rerender) {
-  const form = el(`<div>
-    <button class="menu-item" data-a="food">${icons.nutrition} Un aliment</button>
-    <button class="menu-item" data-a="weight">${icons.activity} Une pesée</button>
-    <button class="menu-item" data-a="workout">${icons.workout} Une séance</button>
-    <button class="menu-item" data-a="week">${icons.calendar} Bilan de la semaine</button>
-  </div>`);
-  const sh = openSheet({ title: 'Ajouter', content: form });
-  form.addEventListener('click', (e) => {
-    const b = e.target.closest('.menu-item');
-    if (!b) return;
-    haptic();
-    sh.close();
-    if (b.dataset.a === 'food') openAddFood(rerender);
-    else if (b.dataset.a === 'weight') openLogWeightModal(rerender);
-    else if (b.dataset.a === 'workout') openStartSessionSheet(rerender);
-    else if (!openWeekReport()) toast('Rien à résumer sur les 7 derniers jours');
-  });
-}
-
 // Bilan des 7 derniers jours, comparés aux 7 précédents. Rend false s'il n'y a
 // rien à montrer.
 export function openWeekReport() {
@@ -271,7 +251,7 @@ export function openWeekReport() {
   const stepDays = past.filter((d) => u.steps.byDate[d] != null);
   const sessions = u.workouts.filter((w) => now.includes(w.date));
   const w1 = weightOf(now); const w0 = weightOf(before);
-  const fr = (v) => Math.round(v).toLocaleString('fr-FR');
+  const fr = (v) => Math.round(v).toFixed(0);
   const rows = [];
   if (w1 != null) {
     const diff = w0 != null ? Math.round((w1 - w0) * 10) / 10 : null;
@@ -310,7 +290,7 @@ function sessionCard(today, rerender) {
   const view = bestView(load);
   const b = el(`<button type="button" class="home-session${done ? ' done' : ''}" id="home-session">
     <span class="hs-t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>
-    <span class="hs-fig">${bodyMapSVG(load, { view, crop: [14, isLegDay(load) ? 140 : 46, 106, 62], size: 84 })}${done ? '<i class="stamp">Fait</i>' : ''}</span>
+    <span class="hs-fig">${bodyMapSVG(load, { view, crop: [14, isLegDay(load) ? 140 : 46, 106, 62], size: 84 })}${done ? '<i class="stamp">Fait</i>' : ''}</span>${!done && isViewingToday() ? `<span class="hs-play">${icons.play}</span>` : ''}
   </button>`);
   b.addEventListener('click', () => {
     if (done) openWorkoutDetail(done);
@@ -322,7 +302,7 @@ function sessionCard(today, rerender) {
 
 export function render(container) {
   const rerender = () => render(container);
-  const { profile, goal, settings } = store.userData;
+  const { profile, goal } = store.userData;
   const today = getViewDate(); // jour consulté, commun à tous les onglets
   const totals = store.dayTotals(today);
   const mg = macroGoalsFor(today);
@@ -334,7 +314,6 @@ export function render(container) {
   const now = upTo.length ? upTo[upTo.length - 1].value : profile.weight;
   const from = new Date(today + 'T12:00:00'); from.setDate(from.getDate() - 14);
   const first = upTo.find((w) => w.date >= from.toISOString().slice(0, 10));
-  const trend = trendAt(store.userData.weights, today, settings.trendDays);
   const phase = phaseOf(goal.type);
   const coach = coachState();
   // Le coach lit la tendance des 14 jours, pas les deux bouts : quand les deux
@@ -342,28 +321,29 @@ export function render(container) {
   const rate = coach ? coach.ins.weeklyRateKg : 0;
   const showFrom = first && first.value !== now && (now - first.value) * rate >= 0;
   const streak = entryStreak();
+  // Le bandeau s'allume quand le coach a quelque chose à proposer
+  const ask = coach && isViewingToday() && (coach.delta || coach.maint || coach.steps || coach.next);
 
   container.innerHTML = '';
   const root = el(`<div class="home">
     <header class="home-top">
       <h1 class="sr-only">Aujourd'hui</h1>
       ${LOGO}
-      <button type="button" class="streak" id="home-streak" aria-label="Série : ${streak} jour${streak > 1 ? 's' : ''} de suite">${FLAME}<b class="num">${streak}</b></button>
-      <button type="button" class="round" id="home-add" aria-label="Ajouter">${icons.plus}</button>
+      <button type="button" class="streak${filledDay()(todayISO()) ? ' on' : ''}" id="home-streak" aria-label="Série : ${streak} jour${streak > 1 ? 's' : ''} de suite">${FLAME}<b class="num">${streak}</b></button>
       <button type="button" class="avatar" id="home-me" aria-label="Profil et réglages">${esc(initials(profile.name)) || icons.user}</button>
     </header>
-    <div class="home-stage">
-      <div class="home-fig">${bodyMapSVG({}, { view: 'f', shorts: true, size: 620 })}</div>
-      <button type="button" class="home-phase" id="home-phase"><b>${phase.t}</b></button>
+    <div class="home-stage"><div class="stage-in">
+      <div class="home-fig">${homeFigureSVG()}</div>
+      <button type="button" class="home-phase${ask ? ' ask' : ''}" id="home-phase"><b>${phase.t}</b><small>${coach ? `${isViewingToday() ? 'ce matin' : 'ce jour là'}, tendance sur 14 jours` : 'pas encore de tendance'}</small>${ask ? '<i aria-hidden="true">!</i>' : ''}</button>
       <div class="home-band">
         <button type="button" class="say" id="home-coach">${coach ? coach.say : `Encore <b>${Math.max(1, 5 - coachDays())} jour${5 - coachDays() > 1 ? 's' : ''}</b> de pesée pour lire ta tendance.`}</button>
         <button type="button" class="home-weight" id="home-weight" aria-label="Poids, voir la courbe">
-          ${showFrom ? `<span class="num w-from">${fmtNum(first.value)}</span><span class="w-arrow">→</span>` : ''}<b class="num w-now ${coach ? { good: 'up', warn: 'warn', neutral: '' }[coach.tone] : ''}">${fmtNum(now)}</b><small>kg</small>${trend ? `<small class="w-trend">${fmtNum(trend.toFixed(1))} en tendance</small>` : ''}${icons.chevron}
+          ${showFrom ? `<span class="num w-from">${fmtNum(first.value)}</span><span class="w-arrow">→</span>` : ''}<b class="num w-now ${coach ? { good: 'up', warn: 'warn', neutral: '' }[coach.tone] : ''}">${fmtNum(now)}</b><small>kg</small>${icons.chevron}
         </button>
       </div>
-      <div class="steps-add"><button type="button" class="metric c-steps" id="home-steps" aria-label="Pas, voir les statistiques">${metricHTML({ value: steps, goal: stepsGoal, unit: 'pas', tw: 'h-steps' })}</button><button type="button" class="round" id="home-add-steps" aria-label="Ajouter des pas">${icons.plus}</button></div>
-      <button type="button" class="metric c-kcal" id="home-kcal" aria-label="Calories">${metricHTML({ value: totals.kcal, goal: mg.kcalGoal, unit: 'kcal', tw: 'h-kcal' })}${icons.chevron}</button>
-    </div>
+      <div class="home-nums"><div class="steps-add"><button type="button" class="metric c-steps" id="home-steps" aria-label="Pas, voir les statistiques">${metricHTML({ value: steps, goal: stepsGoal, unit: 'pas', tw: 'h-steps' })}</button><button type="button" id="home-add-steps" aria-label="Ajouter des pas">${icons.plus}</button></div>
+      <button type="button" class="metric c-kcal" id="home-kcal" aria-label="Calories">${metricHTML({ value: totals.kcal, goal: mg.kcalGoal, unit: 'kcal', tw: 'h-kcal', base: baseGoal(today) })}${icons.chevron}</button></div>
+    </div></div>
   </div>`);
   container.appendChild(root);
   root.appendChild(sessionCard(today, rerender));
@@ -375,14 +355,13 @@ export function render(container) {
   const on = (id, fn) => root.querySelector(id).addEventListener('click', fn);
   // La série ouvre le calendrier des jours renseignés
   on('#home-streak', () => openDayPicker(root.querySelector('.date-pick'), { mark, onPick: (d) => { if (setViewDate(d)) { haptic(); rerender(); } } }));
-  on('#home-add', () => openAddMenu(rerender));
   on('#home-me', () => openSettings(rerender));
   on('#home-weight', () => openChartModal(rerender));
   on('#home-steps', () => openStepsSheet(rerender));
   on('#home-add-steps', () => openLogStepsModal(rerender));
-  on('#home-kcal', () => goToPage(PAGE_NUTRITION));
-  on('#home-phase', () => openPhaseSheet(rerender));
-  on('#home-coach', () => openPhaseSheet(rerender));
+  on('#home-kcal', () => openCaloriesPage(rerender));
+  on('#home-phase', () => openPhasePage(rerender));
+  on('#home-coach', () => openPhasePage(rerender));
   tweenValues(root);
 }
 
@@ -414,20 +393,30 @@ function coachDays() {
   return Math.min(ws.length < 3 ? 4 : 5, Math.round(span) + 1);
 }
 
-// « Ma phase » : le bilan du coach et le choix de la phase
-function openPhaseSheet(rerender) {
-  let sheet = null;
+// « Ma phase » : le bilan du coach, sa proposition et les autres choix
+function openPhasePage(rerender) {
+  let pg = null;
   const body = el('<div class="coach-sheet"></div>');
-  const card = renderCoachCard(() => { sheet.close(); rerender(); });
-  if (card) body.appendChild(card);
-  else {
-    body.appendChild(el('<div><p class="say big">Pèse toi <b>3 fois en 5 jours</b> pour lancer le coach.</p><p class="say small">Il regarde ensuite tes 14 derniers jours, un matin oublié ne l\'arrête pas.</p></div>'));
-    const add = el(`<button class="btn btn-cream btn-block">${icons.plus} Ajouter une pesée</button>`);
-    add.addEventListener('click', () => { sheet.close(); openLogWeightModal(rerender); });
-    body.appendChild(add);
-  }
-  const phase = el(`<button class="btn btn-secondary btn-block">Changer de phase</button>`);
-  phase.addEventListener('click', () => { sheet.close(); openGoalModal(rerender); });
-  body.appendChild(phase);
-  sheet = openSheet({ title: 'Ma phase', content: body });
+  const draw = () => {
+    const done = () => { rerender(); draw(); };
+    body.innerHTML = `<div class="phase-t"><b>${phaseOf(store.userData.goal.type).t}</b><small>ce matin, tendance sur 14 jours</small></div>`;
+    const card = renderCoachCard(done);
+    if (card) body.appendChild(card);
+    else {
+      body.appendChild(el(`<div class="coach-card"><p class="say big">Pèse toi <b>3 fois en 5 jours</b> pour lancer le coach.</p><p class="say small">Il regarde ensuite tes 14 derniers jours, un matin oublié ne l'arrête pas.</p>
+        <div class="picks"><button type="button" class="pick-btn main" id="phase-weigh"><b>Ajouter une pesée</b></button></div></div>`));
+      body.querySelector('#phase-weigh').addEventListener('click', () => openLogWeightModal(done));
+    }
+    const more = el(`<div class="picks"><button type="button" class="pick-btn" id="phase-change"><b>Changer de phase</b><small>Choisir moi même la suite</small></button>
+      <button type="button" class="pick-btn" id="phase-week"><b>Bilan de la semaine</b><small>Mes 7 derniers jours face aux 7 d'avant</small></button></div>`);
+    more.querySelector('#phase-change').addEventListener('click', () => openGoalModal(done));
+    more.querySelector('#phase-week').addEventListener('click', () => { if (!openWeekReport()) toast('Rien à résumer sur les 7 derniers jours'); });
+    body.appendChild(more);
+  };
+  draw();
+  pg = openPage({
+    title: 'Ma phase', content: body,
+    right: { icon: icons.info, label: 'Comment je décide', onClick: () => openSheet({ title: 'Comment je décide', content: '<div><p class="say">Je lis la <b>tendance</b> de tes 14 derniers jours, jamais la pesée d\'un seul matin.</p><p class="say small" style="margin-top:12px">Si elle ne suit pas ta phase, je te propose un palier de calories ou de pas. Après un changement, j\'attends quelques jours avant d\'en proposer un autre. Tu décides toujours.</p></div>' }) },
+  });
+  return pg;
 }

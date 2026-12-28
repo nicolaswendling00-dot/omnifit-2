@@ -5,7 +5,7 @@ import { store, todayISO } from './storage.js';
 
 export const PHASES = [
   { v: 'Pré-préparation', t: 'Pré préparation', d: 'Stabiliser ton poids et monter tes pas avant la sèche' },
-  { v: 'Perte de poids', t: 'Déficit', d: 'La sèche : le poids descend, un palier à la fois' },
+  { v: 'Perte de poids', t: 'Descente calorique', d: 'La sèche : le poids descend, un palier à la fois' },
   { v: 'Régime inversé', t: 'Régime inversé', d: 'Remonter les calories par petits paliers' },
   { v: 'Prise de muscle', t: 'Prise de masse', d: 'Construire du muscle, poids en hausse' },
   { v: 'Reset', t: 'Reset', d: 'Souffler à ta maintenance avant de repartir' },

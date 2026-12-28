@@ -5,7 +5,7 @@ import { harrisBenedict } from '../utils/math.js';
 import { el, esc, icons, openModal, openSheet, toast, confirmModal, fmtNum, fmtDateFull } from '../utils/ui.js';
 import { backfillNutritionGoals, freezePastGoals } from './nutrition.js';
 
-const VERSION = '2.3';
+const VERSION = '3.0';
 
 // 120 → « 2 min », 105 → « 1 min 45 »
 const fmtRest = (s) => `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60}` : ''}`;
@@ -324,7 +324,7 @@ function openHealthSyncModal() {
     if (!entries.length) { toast('Aucune donnée de pas trouvée dans le presse-papier', 'error'); return; }
     for (const { date, count } of entries) store.addStepsLog(date, count);
     const n = entries.length;
-    toast(n === 1 ? `${entries[0].count.toLocaleString('fr-FR')} pas enregistrés` : `${n} jours de pas importés`, 'success');
+    toast(n === 1 ? `${entries[0].count.toFixed(0)} pas enregistrés` : `${n} jours de pas importés`, 'success');
   });
 
   content.querySelector('#hs-copy').addEventListener('click', async () => {

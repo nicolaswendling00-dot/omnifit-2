@@ -293,6 +293,48 @@ export function bodyMapSVG(intensity = {}, opts = {}) {
   </svg>`;
 }
 
+// ------------------------------------------------- ACCUEIL, BRAS FLÉCHI
+// Même corps, le bras de droite tendu devant, poing fermé. Le bras de gauche est
+// hors de l'écran : on ne le dessine pas.
+const ARM_H = [[78, 67, 1], [86, 60.4], [93, 60.2], [99, 63.6], [102.8, 70.4], [104.2, 78], [108.8, 82.6], [112.8, 88.4], [115, 94.6], [121, 95.4], [128, 98], [134.6, 100], [142, 101.4], [142, 111.4], [134.6, 112.8], [124, 113], [111, 110], [104.4, 107.6], [98, 100.4], [91.6, 93.4], [86, 86]];
+const FIST_H = [[141, 101.2], [144.2, 96.6], [146.8, 94.8], [150.4, 94.9], [152.8, 96.8], [156.4, 98], [158.6, 103], [157.8, 108.6], [153.4, 111.8], [149.4, 113.9], [143.4, 112.6], [140.8, 111]];
+const SHADE_H = [
+  [[92, 92.4, 1], [99, 98.6], [105, 104.4], [113, 108], [124, 110.4], [135, 110.4], [141.6, 109.6, 1], [142, 111.6, 1], [134.6, 113.2], [124, 113.4], [110, 110.2], [103.6, 107.6], [97.4, 100.4, 1]],
+  [[97, 62, 1], [102.4, 69.6], [104.4, 78, 1], [100.4, 83.4], [95.6, 86.2, 1], [99.4, 77], [99.2, 69]],
+  [[86, 86, 1], [90.6, 84.6], [95.6, 86.2, 1], [92.6, 88.4], [92.4, 94, 1]],
+  [[114.8, 94.6, 1], [111.6, 97.4], [107.4, 103.4, 1], [106.6, 100], [109.6, 95.6]],
+  [[144, 111.2, 1], [150, 110], [155.6, 105.4], [158.4, 102, 1], [158, 108.8], [149.4, 114], [143, 112.8, 1]],
+  [[141.4, 101.4, 1], [143.8, 104], [143.4, 109], [141.4, 111.4, 1]],
+];
+const INK_H = [
+  [[[104, 77.6], [100, 83.4], [94.6, 86.6], [89.6, 86.4]], 0.95], [[[91.6, 63], [95, 70], [95.6, 78.6]], 0.5], [[[98.4, 66], [100, 72], [99.4, 78]], 0.4],
+  [[[92.6, 89.6], [99, 93.4], [104, 98], [107.4, 103.4]], 0.9], [[[114.8, 94.6], [111.8, 97.6], [108.8, 98.4]], 0.9], [[[97, 90], [101, 90.6], [105, 93.4]], 0.4],
+  [[[110.6, 100.4], [120, 100.4], [129, 103.4], [139.6, 104.6]], 0.7], [[[109, 104.4], [119, 107], [130.6, 108.6]], 0.6],
+  [[[116.6, 97.6], [121, 99], [126, 101.6], [131, 101.4], [135, 103]], 0.4], [[[122, 101], [125, 105], [131.4, 106.2]], 0.4],
+  [[[141.6, 101.6], [143, 106], [141.6, 111.2]], 0.7],
+  [[[144.4, 97], [145.6, 101], [149, 102], [152.2, 100], [152, 96.6]], 0.75], [[[147.4, 95.6], [147.6, 98], [150.4, 98.2], [150.8, 95.6]], 0.35],
+  [[[152.2, 100], [155, 101.4], [158.2, 101.8]], 0.6], [[[148.6, 102.4], [148.8, 106], [153, 106.8], [158, 106.4]], 0.65], [[[145.8, 101.4], [145.4, 106.6], [147.4, 109.8], [153.6, 110.8]], 0.65],
+];
+const UNDER_HEAD = [TRUNK, LEG_F];
+export function homeFigureSVG() {
+  const body = [EAR, HEAD, ...UNDER_HEAD].map((p) => both(shape(p))).join('') + `<path d="${shape(ARM_H)}"/><path d="${shape(FIST_H)}"/>`;
+  const line = 'var(--fig-line)';
+  const shades = pair(SHADE_F.slice(SHADE_ARM.length)) + `<path d="${SHADE_H.map(shape).join('')}"/>`;
+  const inks = inkPair(INK_F.slice(INK_ARM.length)) + `<path d="${[...MID_F, ...INK_H].map(([p, w]) => ink(p, w)).join('')}"/>`;
+  return `<svg class="body-map" viewBox="0 0 160 306" stroke-linejoin="round" aria-hidden="true">
+    <defs><g id="hf-sil">${body}</g><clipPath id="hf-clip">${body}</clipPath>
+      <pattern id="hf-grain" width="51" height="51" patternUnits="userSpaceOnUse"><image href="./assets/grain.png" width="51" height="51"/></pattern></defs>
+    <use href="#hf-sil" fill="${line}" stroke="var(--fig-edge)" stroke-width="2.6"/>
+    <use href="#hf-sil" fill="${line}" stroke="${line}" stroke-width="1.8"/>
+    <use href="#hf-sil" fill="var(--fig-skin)"/>
+    <g clip-path="url(#hf-clip)" fill="var(--fig-shade)">${shades}</g>
+    <path d="${shape(HAIR.f)}" fill="var(--fig-hair)"/><g fill="${line}">${inks}</g>
+    <g fill="var(--fig-cloth)" stroke="${line}" stroke-width="1.2">${both(shape(SHORTS))}</g><g fill="var(--fig-cloth)">${both(shape(SHORTS))}</g>
+    <g fill="var(--fig-shade)">${pair(SHORTS_SHADE)}</g><g fill="${line}">${inkPair(SHORTS_INK)}</g>
+    <use href="#hf-sil" fill="url(#hf-grain)"/>
+  </svg>`;
+}
+
 // Cadrages d'une vignette : la vue et la zone où se trouve le muscle principal
 const ZONES = {
   chest: ['f', [22, 46, 90, 68]], arms: ['f', [62, 58, 72, 54]], abs: ['f', [27, 88, 80, 60]], thighs: ['f', [30, 148, 74, 56]],

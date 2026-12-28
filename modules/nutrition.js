@@ -5,6 +5,7 @@ import { el, esc, icons, openSheet, openModal, toast, confirmModal, fmtDateShort
 import { startCameraStream, captureFrame, decodeBarcodeFromFile } from '../utils/barcode.js';
 import { fetchProductByBarcode } from '../utils/openfoodfacts.js';
 import { FOODS } from '../data/foods.js';
+import { baseGoal, openCaloriesPage } from './calories.js';
 import { ENSEIGNES, PLATS } from '../data/enseignes.js';
 
 // Un aliment de la base correspond à la recherche si son nom OU ses mots-clés
@@ -126,7 +127,7 @@ function statsBars(cols, avgSegs, colors, goal, R) {
 function nutritionStatsHTML() {
   const s = statsState;
   const D = nutritionStatsData(s.kind, s.offset);
-  const fmt = (v) => Math.round(v).toLocaleString('fr-FR');
+  const fmt = (v) => Math.round(v).toFixed(0);
   const head = periodHead(D.R, `<span class="per-avg"><b class="num">${fmt(D.avgTotal)}</b> kcal par jour</span>`);
   let body;
   if (s.tab === 'kcal') {
@@ -164,7 +165,7 @@ function nutritionStatsHTML() {
   return `${head}<div class="ns-zone">${body}</div>`;
 }
 
-function openNutritionStats() {
+export function openNutritionStats() {
   const content = el(`<div class="nstats">
     <div class="segment" id="ns-tab"><button data-t="kcal">Calories</button><button data-t="macro">Macros</button></div>
     <div class="segment" id="ns-kind">${PERIODS.map(([k, l]) => `<button data-k="${k}">${l}</button>`).join('')}</div>
@@ -339,8 +340,15 @@ export function macroGoalsFor(date) {
   const day = store.userData.nutrition.byDate[date];
   const live = macroGoals();
   if (date === todayISO()) {
-    if (day && !sameGoal(day.goal, live)) { day.goal = live; store.persist(); }
-    return live;
+    // Un écart régulé déplace aussi l'objectif du jour même
+    let goal = live;
+    if (day && day.smoothed && live.kcalGoal) {
+      const kcalGoal = Math.max(0, live.kcalGoal + day.smoothed.delta);
+      const f = kcalGoal / live.kcalGoal;
+      goal = { kcalGoal, protG: Math.round(live.protG * f), carbsG: Math.round(live.carbsG * f), fatG: Math.round(live.fatG * f) };
+    }
+    if (day && !sameGoal(day.goal, goal)) { day.goal = goal; store.persist(); }
+    return goal;
   }
   if (day) {
     if (!day.goal) { day.goal = live; store.persist(); }
@@ -377,7 +385,7 @@ export function backfillNutritionGoals() {
 // ============================================================
 // OBJECTIFS MACROS — sheet (Grammes / Auto / Pourcentages)
 // ============================================================
-function openMacroGoalsSheet(rerender) {
+export function openMacroGoalsSheet(rerender) {
   const s = store.userData.settings;
   let mode = s.macroMode || 'grams';
 
@@ -716,7 +724,7 @@ function openAddMealSheet(rerender, prefill = null) {
 // ============================================================
 const nDays = (n) => `${n} jour${n > 1 ? 's' : ''}`;
 const signedKcal = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmtInt(Math.abs(v))}`;
-function openSmoothingSheet(rerender, sourceDate, remaining) {
+export function openSmoothingSheet(rerender, sourceDate, remaining) {
   const D = Math.round(remaining);            // écart signé (obj - consommé)
   const absD = Math.abs(D);
   const excess = D < 0;                       // true = on a trop mangé
@@ -1730,7 +1738,8 @@ export function coachState() {
     out.say = still ? 'Ton poids est <b class="up">stable</b>.' : `Ton poids <b class="warn">${rate > 0 ? 'monte' : 'descend'}</b> doucement.`;
     out.msg = still ? `${rateStr}, tu es à ta maintenance.` : `${rateStr}. Ajuste si tu veux le stabiliser.`;
     // Maintenance mesurée : proposée si elle s'écarte nettement de l'objectif
-    if (ins.maintenanceEst && Math.abs(ins.maintenanceEst - macroGoals().kcalGoal) > 100) out.maint = ins.maintenanceEst;
+    const since = daysSince((u.settings.lastCalorieAdjust || {}).date);
+    if (ins.maintenanceEst && Math.abs(ins.maintenanceEst - macroGoals().kcalGoal) > 100 && (since ?? 99) >= 10) out.maint = ins.maintenanceEst;
   }
   return out;
 }
@@ -1746,25 +1755,43 @@ export function renderCoachCard(rerender) {
   const steps = mean(past.map((d) => u.steps.byDate[d]).filter((v) => v != null));
   const ws = u.weights.filter((w) => w.date > todayISO(-14) && !w.off);
   const reg = regulation();
-  const inPhase = daysSince(u.goal.since);
-  const row = (name, cls, val, sub) => `<div class="phase-row"><span>${name}</span><span class="phase-v"><b class="num ${cls}">${val}</b> ${sub}</span></div>`;
+  const goalSteps = u.settings.stepsGoal || 10000;
+  const row = (icon, cls, name, val) => `<div class="phase-row"><span><i class="${cls}">${icon}</i>${name}</span><span class="phase-v">${val}</span></div>`;
   const target = st.delta ? Math.round((goal + st.delta) / 10) * 10 : st.maint;
+  // Les choix, le conseillé d'abord. Chacun s'applique d'un toucher.
+  const low = target && target < goal;
+  const cut = u.goal.type === 'Perte de poids';
+  const recent = u.weights.filter((w) => w.date > todayISO(-(u.settings.trendDays || 3)) && !w.off);
+  const picks = [
+    target && ['coach-btn', low ? 'Baisser mes calories' : 'Monter mes calories', `${fmtInt(goal)} → ${fmtInt(target)} kcal`],
+    st.steps && ['coach-steps', 'Monter mes pas', `${fmtInt(goalSteps)} → ${fmtInt(st.steps)} pas`],
+    st.next && ['coach-next', `Passer en ${phaseOf(st.next.v).t.toLowerCase()}`, st.next.why],
+    target && recent.length && ['coach-off', 'Ignorer mes pesées', 'Je suis blessé, malade, en voyage'],
+    target && ['coach-keep', 'Ne rien changer', `Je garde mes ${fmtInt(goal)} kcal`],
+    cut && low && ['coach-more', 'Remonter mes calories', 'Je suis épuisé et je ne perds plus'],
+    cut && !(st.next && st.next.v === 'Régime inversé') && ['coach-reverse', 'Commencer mon régime inversé', 'J\u2019ai retrouvé la composition que je voulais'],
+  ].filter(Boolean);
+  const advised = target || st.steps || st.next;
   const card = el(`<div class="coach-card coach-${st.tone}">
     <div class="phase-rows">
-      <div class="phase-row"><span>Phase</span><span class="phase-v"><b class="num ph">${phaseOf(u.goal.type).t}</b>${inPhase ? ` jour ${inPhase + 1}` : ''}</span></div>
-      ${steps == null ? '' : row('Pas', 'c-steps', fmtInt(steps), `sur ${fmtInt(u.settings.stepsGoal || 10000)}`)}
-      ${st.ins.avgIntake == null ? '' : row('Calories', 'c-kcal', fmtInt(st.ins.avgIntake), `sur ${fmtInt(goal)} kcal`)}
-      ${row('Poids', st.tone === 'warn' ? 'warn' : 'up', fmtNum(ws[ws.length - 1].value), `kg, contre ${fmtNum(ws[0].value)}`)}
-      ${reg ? row('Écarts', 'c-kcal', `${signedKcal(reg.left)}`, `kcal, soldé le ${fmtDateShort(reg.until)}`) : ''}
+      ${steps == null ? '' : row(icons.walk, 'c-steps', 'Pas', `<b class="num">${fmtInt(steps)}</b>/${fmtInt(goalSteps)}`)}
+      ${st.ins.avgIntake == null ? '' : row(icons.burn, 'c-kcal', 'Calories', `<b class="num">${fmtInt(st.ins.avgIntake)}</b>/${fmtInt(goal)}`)}
+      ${row(icons.mass, '', 'Poids', `<b class="num from">${fmtNum(ws[0].value)}</b><span class="arrow">→</span><b class="num ${st.tone === 'warn' ? 'warn' : 'up'}">${fmtNum(ws[ws.length - 1].value)}</b> kg`)}
+      ${reg ? row(icons.swap, 'c-kcal', 'Écarts', `<b class="num">${signedKcal(reg.left)}</b> kcal, soldé le ${fmtDateShort(reg.until)}`) : ''}
     </div>
     <p class="say big">${st.say}</p>
     <p class="say small coach-msg">${st.msg}${st.ins.maintenanceEst ? ` Ta maintenance ${u.settings.calorieAuto ? 'mesurée' : 'estimée'} : <b>${fmtInt(st.ins.maintenanceEst)} kcal</b>.` : ''}</p>
-    ${target ? `<div class="proposal"><span>Je te propose</span><b class="num c-kcal">${fmtInt(target)}</b><small>kcal par jour, au lieu de ${fmtInt(goal)}</small></div>
-      <button class="btn btn-cream btn-block coach-btn">Passer à ${fmtInt(target)} kcal</button>` : ''}
-    ${st.steps ? `<button class="btn btn-secondary btn-block coach-steps">${target ? 'Ou passer' : 'Passer'} à ${fmtInt(st.steps)} pas</button>` : ''}
-    ${st.next ? `<div class="proposal next-phase"><span>Phase suivante</span><b class="num">${phaseOf(st.next.v).t}</b><small>${st.next.why}</small></div>
-      <button class="btn btn-secondary btn-block coach-next">Commencer cette phase</button>` : ''}
+    ${target ? `<div class="proposal"><span>Je te propose</span><p><b class="num">${fmtInt(target)}</b> kcal par jour, au lieu de ${fmtInt(goal)}</p></div>` : ''}
+    <div class="picks">${picks.map(([c, t, s], i) => `<button type="button" class="pick-btn ${c}${advised && !i ? ' main' : ''}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>
   </div>`);
+  const pickOn = (cls, fn) => { const b = card.querySelector(cls); if (b) b.addEventListener('click', () => { fn(); haptic(); rerender(); }); };
+  pickOn('.coach-off', () => {
+    recent.forEach((w) => store.addWeightLog(w.date, w.value, true));
+    toast(`${recent.length} pesée${recent.length > 1 ? 's' : ''} mise${recent.length > 1 ? 's' : ''} de côté`, 'info', { label: 'Annuler', onClick: () => { recent.forEach((w) => store.addWeightLog(w.date, w.value, false)); rerender(); } });
+  });
+  pickOn('.coach-keep', () => { store.saveUserData({ settings: { lastCalorieAdjust: { date: todayISO(), delta: 0 } } }); toast('Je ne change rien, on observe', 'success'); });
+  pickOn('.coach-more', () => { applyCalorieDelta(200); toast(`Objectif calé sur ${fmtInt(macroGoals().kcalGoal)} kcal`, 'success'); });
+  pickOn('.coach-reverse', () => { setPhase('Régime inversé'); toast('Régime inversé commencé', 'success'); });
   const btn = card.querySelector('.coach-btn');
   if (btn) btn.addEventListener('click', () => {
     if (st.delta) applyCalorieDelta(st.delta); else setCalorieGoal(st.maint);
@@ -1815,13 +1842,9 @@ export function render(container, opts = {}) {
   const totals = store.dayTotals(selectedDate);
   const mg = macroGoalsFor(selectedDate);
   const consumed = Math.round(totals.kcal);
-  const remaining = mg.kcalGoal - totals.kcal;
   const fiberGoal = fiberGoalFromKcal(mg.kcalGoal, store.userData.settings.fiberPer1000 ?? 15);
   const day = store.userData.nutrition.byDate[selectedDate];
   const meals = day ? day.meals : [];
-  // Il « manque » toujours des calories en cours de journée : le lissage d'un
-  // déficit n'est proposé que le soir ou sur un jour passé.
-  const canSmooth = remaining < -100 || (remaining > 100 && (selectedDate < todayISO() || new Date().getHours() >= 20));
   const gap = selectedDate === todayISO() ? pendingGap() : null;
   const reg = selectedDate === todayISO() ? regulation() : null;
   const water = (day && day.water) || 0;
@@ -1839,12 +1862,12 @@ export function render(container, opts = {}) {
         ${macros.map(([, c, v]) => `<b class="num ${c}">${Math.round(v)}</b>`).join('')}
       </div>
       <section class="band c-kcal nut-day">
-        <button type="button" class="metric kcal-total" aria-label="Calories, voir les statistiques">${metricHTML({ value: consumed, goal: mg.kcalGoal, unit: 'kcal', tw: 'n-kcal' })}</button>
+        <button type="button" class="metric kcal-total" aria-label="Calories, voir la journée"><span class="nk"><b class="num m-big" data-tw="n-kcal">${fmtInt(consumed)}</b><small>/ ${fmtInt(mg.kcalGoal)} kcal</small><b class="num nk-gap">${gapText(consumed, mg.kcalGoal)}</b></span>${gaugeBar(consumed, mg.kcalGoal, baseGoal(selectedDate))}${icons.chevron}</button>
         <div class="macro-cols">
           ${macros.map(([n, c, v, g], i) => `<div class="macro-col ${c}">
             <span class="mc-v"><b class="num" data-tw="n-m${i}">${Math.round(v)}</b><small> / ${g} g</small></span>
             ${gaugeBar(v, g)}
-            <span class="mc-f"><span>${n}</span>${v > 0 ? `<b class="num">${gapText(v, g)}</b>` : ''}</span>
+            <span class="mc-f"><span>${n}</span><b class="num">${gapText(v, g)}</b></span>
           </div>`).join('')}
         </div>
         ${day && day.smoothed ? `<button class="smooth-note" id="btn-smooth-note">
@@ -1852,10 +1875,6 @@ export function render(container, opts = {}) {
         </button>` : ''}
         ${gap ? `<div class="gap-ask"><p><b class="num">${fmtInt(gap.over)} kcal</b> au dessus ${gap.ago === 1 ? 'hier' : `le ${fmtDateShort(gap.date)}`}</p>
           <button class="btn btn-secondary btn-sm" id="gap-drop">Laisser</button><button class="btn btn-cream btn-sm" id="gap-go">Réguler</button></div>` : ''}
-        <div class="band-actions">
-          <button class="btn btn-ghost btn-sm" id="btn-macro-goals">${icons.edit} Objectifs</button>
-          ${canSmooth && !gap ? `<button class="btn btn-ghost btn-sm" id="btn-smooth">${icons.swap} Réguler l'écart</button>` : ''}
-        </div>
       </section>
 
       <h2 class="sec-h">Repas</h2>
@@ -1892,10 +1911,9 @@ export function render(container, opts = {}) {
       <button type="button" class="meal-cat-head outline-card c-kcal" data-cat="${cat}" aria-expanded="${open}">
         <span class="mh-kcal"><b class="num">${Math.round(catKcal)}</b><small>kcal</small></span>
         <span class="mh-main">
-          <span class="mh-top"><b>${cat}</b>${group.length > 3 ? `<small class="meal-count">${group.length} aliments</small>` : ''}</span>
           ${mixHTML(...g)}
-          <span class="mh-foods">${esc(group.map((m) => m.baseName || m.name).join(', '))}</span>
-        </span>
+          <span class="mh-foods"><b>${cat}</b> ${esc(group.map((m) => m.baseName || m.name).join(', '))}</span>
+        </span>${icons.chevron}
       </button>
       <div class="meal-group-body"></div>
     </div>`);
@@ -1961,7 +1979,6 @@ export function render(container, opts = {}) {
       const head = g.querySelector('.meal-cat-head');
       if (rest.length) {
         const kcal = rest.reduce((a, x) => a + (parseFloat((x.querySelector('.meal-kcal') || {}).textContent) || 0), 0);
-        const cnt = head.querySelector('.meal-count'); if (cnt) cnt.textContent = `${rest.length} aliment${rest.length > 1 ? 's' : ''}`;
         const tot = head.querySelector('.mh-kcal .num'); if (tot) tot.textContent = String(Math.round(kcal));
       } else if (head.animate && !motionOff()) {
         const h = head.offsetHeight;
@@ -1986,8 +2003,7 @@ export function render(container, opts = {}) {
     },
     onChange: rerender,
   }));
-  container.querySelector('#btn-macro-goals').addEventListener('click', () => openMacroGoalsSheet(rerender));
-  container.querySelector('.kcal-total').addEventListener('click', openNutritionStats);
+  container.querySelector('.kcal-total').addEventListener('click', () => openCaloriesPage(rerender));
   const openFood = () => openFoodSearchSheet(currentRerender);
   container.querySelector('#btn-food').addEventListener('click', openFood);
   container.querySelector('#btn-add-meal').addEventListener('click', openFood);
@@ -2000,8 +2016,6 @@ export function render(container, opts = {}) {
     container.querySelector('#gap-go').addEventListener('click', () => openSmoothingSheet(rerender, gap.date, -gap.over));
     container.querySelector('#gap-drop').addEventListener('click', () => { store.userData.nutrition.byDate[gap.date].gapOff = true; store.persist(); rerender(); });
   }
-  const smoothBtn = container.querySelector('#btn-smooth');
-  if (smoothBtn) smoothBtn.addEventListener('click', () => openSmoothingSheet(rerender, selectedDate, remaining));
   // Depuis un jour AJUSTÉ, on remonte au jour source pour gérer le lissage.
   const smoothNote = container.querySelector('#btn-smooth-note');
   if (smoothNote) {

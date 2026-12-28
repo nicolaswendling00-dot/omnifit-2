@@ -124,7 +124,7 @@ clearOverlays();
 console.log('== Données : poids, repas typé + fibres, pas ==');
 store.addWeightLog(todayISO(), 74.6);
 home.render(pages.home);
-assert(() => pages.home.querySelector('.w-now').textContent.includes('74,6'), 'Accueil : poids courant 74.6');
+assert(() => pages.home.querySelector('.w-now').textContent.includes('74.6'), 'Accueil : poids courant 74.6');
 
 // macroGoals auto (dépend du poids de corps)
 store.saveUserData({ settings: { macroMode: 'auto', calorieGoal: 2500, protMult: 2.2, fatMult: 1.0 } });
@@ -145,7 +145,7 @@ store.removeMeal(todayISO(), mealId);
 store.addStepsLog(todayISO(), 12500);
 activity.render(pages.activity);
 home.render(pages.home);
-assert(() => /^12\s500$/.test(pages.home.querySelector('#home-steps .m-big').textContent), 'Pas affichés sur l accueil');
+assert(() => /^12500$/.test(pages.home.querySelector('#home-steps .m-big').textContent), 'Pas affichés sur l accueil');
 // Toucher n'importe où dans la carte ouvre l'objectif de pas (sauf le bouton d'import)
 pages.activity.querySelector('#btn-step-goal').click();
 assert(() => document.getElementById('sg-value'), 'Pas : la carte entière ouvre la saisie de l objectif');
@@ -413,7 +413,7 @@ assert(() => overlay.querySelector('.set-row.done'), 'Série enregistrée');
 assert(() => overlay.querySelector('#rest-topbar').classList.contains('active'), 'Timer repos actif en haut');
 overlay.querySelector('#rt-skip').click();
 overlay.querySelector('[data-menu]').click();
-assert(() => [...document.querySelectorAll('.sheet')].pop().querySelectorAll('.menu-item').length === 6, 'Menu ⋯ : 6 actions');
+assert(() => [...document.querySelectorAll('.sheet')].pop().querySelectorAll('.menu-item').length === 8, 'Menu ⋯ : 8 actions');
 clearOverlays();
 
 overlay.querySelector('#s-finish').click();
@@ -595,7 +595,9 @@ const nh = pages.nutrition;
 store.addNutritionLog(todayISO(), { name: 'X (500 g)', baseName: 'X', meal: 'Snack', prot: 50, carbs: 300, fat: 120, fiber: 0, kcal: 2480, per100: { prot: 10, carbs: 60, fat: 24 }, weight: 500 });
 nutrition.render(nh);
 assert(() => !nh.querySelector('#nut-cal'), 'Nutrition : carte calendrier retiree');
-assert(() => nh.querySelector('#btn-macro-goals'), 'Nutrition : bouton Objectifs macros toujours present');
+nh.querySelector('.kcal-total').click();
+assert(() => document.querySelector('.subpage .sp-act[aria-label="Objectifs"]'), 'Calories : bouton Objectifs macros toujours present');
+document.querySelector('.subpage')._close(true);
 
 // Historique : selecteur de repas + memorisation du dernier type
 store.saveUserData({ settings: { lastMealType: 'Déjeuner' } });
@@ -648,7 +650,7 @@ assert(() => chartModal.querySelectorAll('#w-range button').length === 4, 'Poids
 const wDs = lastChartCfg.data.datasets[0];
 assert(() => wDs.tension === 0 && wDs.pointRadius > 0, 'Graphe : des points reliés par des segments droits');
 const tipW = lastChartCfg.options.plugins.tooltip.callbacks.label({ parsed: { y: 78.2 }, dataset: { label: 'Poids' } });
-assert(() => tipW === 'Poids : 78,2 kg', `Graphe : survol du poids avec l'unité (${tipW})`);
+assert(() => tipW === 'Poids : 78.2 kg', `Graphe : survol du poids avec l'unité (${tipW})`);
 const smaDs = lastChartCfg.data.datasets.find((d) => d.label === 'Tendance');
 assert(() => !smaDs || (smaDs.cubicInterpolationMode === 'monotone' && smaDs.pointRadius === 0), 'Graphe : la tendance du poids reste une courbe lissée');
 assert(() => lastChartCfg.options.scales.y.ticks.maxTicksLimit <= 5, 'Graphe : graduations verticales simplifiées');
@@ -778,6 +780,7 @@ console.log('== v4.7 : les objectifs passés ne bougent plus ==');
   delete store.userData.nutrition.byDate[avantHier].goal;
   const avant = nutrition.macroGoals().kcalGoal;
 
+  delete (store.userData.nutrition.byDate[auj] || {}).smoothed; // reste d'un test précédent
   // L'utilisateur baisse son objectif de 200 kcal
   nutrition.applyCalorieDelta(-200);
   const apres = nutrition.macroGoals().kcalGoal;
@@ -1339,6 +1342,7 @@ console.log('== v6.1 : anatomie detaillee et carte du corps ==');
     store.addNutritionLog(d0, { name: 'Poulet', meal: 'Déjeuner', prot: 50, carbs: 0, fat: 5, fiber: 0, kcal: 245 });
     nutrition.render(pages.nutrition);
     pages.nutrition.querySelector('.kcal-total').click();
+    document.querySelector('.subpage #cal-hist').click();
     const ns = [...document.querySelectorAll('.sheet')].pop();
     assert(() => ns.querySelector('.ns-plot .ns-col.avg') && ns.querySelectorAll('.ns-leg').length === 4, 'Stats nutrition : barres par repas, colonne Moy., legende des 4 repas');
     ns.querySelector('#ns-tab [data-t="macro"]').click();
@@ -1497,9 +1501,10 @@ console.log('== v13.4 : seance en un toucher, annuler, bilan ==');
   assert(() => store.userData.nutrition.byDate[todayISO(-2)].meals.map((x) => x.id).join() === 'riz,thon', 'Annuler : repas remis a sa place');
   // Accueil : bouton +, bilan, serie, volume
   home.render(pages.home);
-  pages.home.querySelector('#home-add').click();
-  assert(() => document.querySelectorAll('.scrim .menu-item').length === 4, 'Accueil : + propose aliment, pesee, seance, bilan');
-  clearOverlays();
+  assert(() => !pages.home.querySelector('#home-add'), 'Accueil : pas de bouton + en haut');
+  pages.home.querySelector('#home-phase').click();
+  assert(() => document.querySelector('.subpage #phase-week') && document.querySelector('.subpage #phase-change'), 'Ma phase : bilan de la semaine et changement de phase');
+  document.querySelector('.subpage')._close(true);
   assert(() => home.openWeekReport() && /Records battus/.test(document.querySelector('.scrim').textContent), 'Bilan de la semaine : affiche les records');
   clearOverlays();
   pages.home.querySelector('#home-streak').click();
@@ -1518,7 +1523,7 @@ console.log('== OmniFit 2 : progression, sans rangs, reprise des données ==');
   const progress = await import('./modules/progress.js');
   assert(workout.gainOf([100]) === null && workout.gainOf([100, 110]) === 10 && workout.gainOf([100, 100, 90, 120, 120]) === 20 && workout.gainOf([100, 90]) === -10, 'Progression : début comparé à la fin, une séance ne suffit pas');
   assert(workout.median([3, 1, 200]) === 3 && workout.median([1, 3]) === 2, 'Progression : médiane, insensible à un exercice hors norme');
-  assert(workout.signed(-4) === '−4 %' && workout.signed(0) === '0 %' && workout.signed(2.5) === '+2,5 %', 'Progression : signes affichés');
+  assert(workout.signed(-4) === '−4 %' && workout.signed(0) === '0 %' && workout.signed(2.5) === '+2.5 %', 'Progression : signes affichés');
   const w = (off, kg, id = 'benchPress') => ({ id: id + off, date: todayISO(off), totalTime: 60, exercises: [{ exerciseId: id, sets: [{ weight: kg, reps: 5 }] }] });
   store.userData.workouts = [w(-60, 100), w(-5, 110), w(-60, 100, 'squat'), w(-5, 90, 'squat'), w(-200, 10)]; store.persist();
   const idx = workout.strengthIndex(90);
@@ -1527,6 +1532,36 @@ console.log('== OmniFit 2 : progression, sans rangs, reprise des données ==');
   assert(g.Pectoraux === 10 && g.Jambes === -10, 'Progression : chiffre par groupe musculaire');
   const box = document.createElement('div'); document.body.appendChild(box);
   progress.render(box); assert(box.querySelector('h1').textContent === 'Progression' && /Jambes/i.test(box.textContent), 'Progression : page affichée');
+  box.querySelector('[data-g="Jambes"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  assert(() => box.querySelector('.mus-card .mc-head b').textContent === 'Jambes' && box.querySelector('.fill'), 'Progression : toucher un muscle ouvre sa fiche');
+  box.querySelector('.mc-close').click();
+  assert(() => !box.querySelector('.mus-card') && box.querySelector('.pr-turn'), 'Progression : la croix rend le corps entier');
+  {
+    // Un écart régulé baisse aussi l'objectif du jour même, et le laisser tomber le rend
+    const hier = todayISO(-1); const goal = nutrition.macroGoals().kcalGoal;
+    store.userData.nutrition.byDate = { [hier]: { meals: [{ id: 'g', name: 'g', meal: 'Dîner', prot: 0, carbs: 0, fat: 0, fiber: 0, kcal: goal + 400 }] } };
+    store.applyCalorieSmoothing(hier, -400, 2, -200, nutrition.macroGoalsFor(hier));
+    assert(() => nutrition.macroGoalsFor(todayISO()).kcalGoal === goal - 200, 'Régulation : aujourd hui vise l objectif abaissé');
+    const cal = await import('./modules/calories.js'); const nav = await import('./utils/nav.js');
+    assert(() => cal.gapState(hier) === 'reg' && cal.baseGoal(todayISO()) === goal, 'Calories : écart régulé, objectif de départ connu');
+    nav.setViewDate(hier); cal.openCaloriesPage();
+    assert(() => /400 kcal/.test(document.querySelector('.cal-page .say.big').textContent) && document.querySelectorAll('.cal-page .cc').length === 14, 'Calories : phrase et quatorze jours');
+    document.querySelector('.subpage')._close(true); nav.setViewDate(null);
+    store.removeCalorieSmoothing(hier);
+    assert(() => nutrition.macroGoalsFor(todayISO()).kcalGoal === goal && cal.gapState(hier) === 'due', 'Régulation : retirée, l objectif revient');
+  }
+  {
+    // Roulettes : valider prend leurs valeurs et le RIR choisi, puis le repos prend la place
+    store.userData.routines = [{ id: 'rw', name: 'Test', exercises: ['benchPress'] }];
+    workout.openStartSessionSheet(() => {});
+    document.querySelector('.ns-item[data-r="rw"]').click();
+    const o = document.querySelector('.session-overlay'); const main = o.querySelector('#s-main');
+    o.querySelector('[data-rir="1"]').click(); main.click();
+    const sv = store.loadActiveSession().exercises[0].sets[0];
+    assert(sv.weight === 110 && sv.reps === 5 && sv.rir === 1 && sv.done, 'Séance : valider enregistre roulettes et RIR');
+    assert(() => main.textContent === 'Passer le repos' || main.dataset.act === 'end', 'Séance : le repos remplace les roulettes');
+    o.querySelector('#s-quit').click(); [...document.querySelectorAll('.modal-actions .btn')].pop().click();
+  }
   store.userData.workouts = []; store.persist();
   assert(workout.strengthIndex(90) === null && progress.groupStats(90).length === 0, 'Progression : rien à comparer sans séance');
   for (const p of [progress, workout, home, nutrition, activity]) p.render(box);

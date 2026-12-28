@@ -105,8 +105,8 @@ function applyStepsEntries(entries, rerender) {
   const todayEntry = entries.find((e) => e.date === todayISO());
   toast(
     entries.length === 1
-      ? `${entries[0].count.toLocaleString('fr-FR')} pas importés`
-      : `${entries.length} jours importés${todayEntry ? `, dont ${todayEntry.count.toLocaleString('fr-FR')} pas aujourd'hui` : ''}`,
+      ? `${entries[0].count.toFixed(0)} pas importés`
+      : `${entries.length} jours importés${todayEntry ? `, dont ${todayEntry.count.toFixed(0)} pas aujourd'hui` : ''}`,
     'success',
   );
   rerender();
@@ -159,7 +159,7 @@ function goalStreak() {
 }
 
 const DAY_LETTERS = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
-const kSteps = (v) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1).replace('.', ',')}k` : String(v));
+const kSteps = (v) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : String(v));
 
 // Histogramme en HTML (pas de Chart.js) : une barre par jour, ligne
 // pointillée à l'objectif, barre verte quand l'objectif est atteint.
@@ -212,7 +212,7 @@ export function render(container, onChange = () => {}) {
       const v = byDate[d] || 0;
       const dt = new Date(d + 'T12:00:00');
       const label = days.length <= 7 ? DAY_LETTERS[dt.getDay()] : (dt.getDate() === 1 || dt.getDate() % 7 === 1 ? String(dt.getDate()) : '');
-      return { date: d, label, v, hit: v >= stepGoalFor(d), aria: `${fmtDateShort(d)} : ${v.toLocaleString('fr-FR')} pas` };
+      return { date: d, label, v, hit: v >= stepGoalFor(d), aria: `${fmtDateShort(d)} : ${v.toFixed(0)} pas` };
     });
   }
   const streak = goalStreak();
@@ -222,11 +222,11 @@ export function render(container, onChange = () => {}) {
         <div class="segment" id="view-toggle">
           ${PERIODS.map(([k, l]) => `<button data-k="${k}" class="${perKind === k ? 'active' : ''}">${l}</button>`).join('')}
         </div>
-        ${periodHead(R, `<span class="per-avg"><b class="num">${avg.toLocaleString('fr-FR')}</b> pas en moyenne</span>`, perOffset)}
+        ${periodHead(R, `<span class="per-avg"><b class="num">${avg.toFixed(0)}</b> pas en moyenne</span>`, perOffset)}
         <div class="sb-zone">${barsHTML(items, goalNow, perKind === 'week', R)}</div>
         <div class="sb-foot">
           <span><b class="num">${hits}</b> jours à l'objectif</span>
-          <span>Record <b class="num">${best.toLocaleString('fr-FR')}</b></span>
+          <span>Record <b class="num">${best.toFixed(0)}</b></span>
         </div>
         ${streak > 1 ? `<p class="say small">${streak} jours de suite à l'objectif.</p>` : ''}
         <button type="button" class="btn btn-secondary btn-block steps-actions" id="btn-step-goal">Objectif : ${fmtInt(goalNow)} pas par jour</button>
