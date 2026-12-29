@@ -1,13 +1,12 @@
 // OmniFit : carte du corps (face et dos), muscles colorés selon l'intensité.
 //
-// Les tracés sont décalqués du corps 3D de la page Progression : c'est le même
-// modèle partout. Ils sont fabriqués par outils/decalque.mjs (utils/bodyTrace.js).
+// Les tracés, dessinés à la main, sont dans utils/bodyArt.js.
 //
 // Tout est défini une seule fois dans un sprite SVG caché ; chaque carte n'est
 // ensuite qu'une poignée de <use> (un calendrier affiche des dizaines de corps).
 //
 // Repère : 120 × 306, axe de symétrie en x = 60.
-import { TRACE } from './bodyTrace.js';
+import { ART } from './bodyArt.js';
 
 const W = 120;
 const H = 306;
@@ -20,19 +19,21 @@ export function ensureBodySprite(doc = (typeof document !== 'undefined' ? docume
   if (!doc || spriteReady || doc.getElementById('bm-sprite')) { spriteReady = true; return; }
   const defs = [];
   for (const v of ['f', 'b']) {
-    const t = TRACE[v];
+    const t = ART[v];
     defs.push(`<path id="bm-${v}-sil" d="${t.sil}"/><clipPath id="bm-${v}-clip"><path d="${t.sil}"/></clipPath>`);
     for (const [m, d] of Object.entries(t.muscles)) defs.push(`<path id="bm-${v}-${m}" d="${d}"/>`);
     for (const k of ['shade', 'ink', 'hair', 'fade']) defs.push(`<path id="bm-${v}-${k}" d="${t[k]}"/>`);
   }
+  // Voile du haut, pour qu'un titre se lise par dessus le corps
+  defs.push('<linearGradient id="bm-dim" gradientUnits="userSpaceOnUse" x1="0" y1="40" x2="0" y2="125"><stop offset="0" stop-color="#0A0A09" stop-opacity="0.46"/><stop offset="1" stop-color="#0A0A09" stop-opacity="0"/></linearGradient>');
   const holder = doc.createElement('div');
   holder.innerHTML = `<svg id="bm-sprite" xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"><defs>${defs.join('')}</defs></svg>`;
   doc.body.appendChild(holder.firstElementChild);
   spriteReady = true;
 }
 
-export const FRONT_MUSCLES = Object.keys(TRACE.f.muscles);
-export const BACK_MUSCLES = Object.keys(TRACE.b.muscles);
+export const FRONT_MUSCLES = Object.keys(ART.f.muscles);
+export const BACK_MUSCLES = Object.keys(ART.b.muscles);
 
 // Intensité en quatre paliers : jaune pâle (effleuré), jaune, orange, rouge
 // orangé (le plus travaillé).
@@ -42,21 +43,21 @@ const levelOf = (t) => Math.min(LEVELS.length - 1, Math.floor(Math.max(0, t) * L
 // En dessous de ce seuil, un muscle n'est pas coloré (sollicitation anecdotique).
 const MIN_T = 0.06;
 
-function figure(v, muscles, intensity, x, { small, flat }) {
+function figure(v, muscles, intensity, x, { small, flat, dim }) {
   const line = 'var(--body-line)';
   const layers = muscles.map((m) => {
     const t = intensity[m] || 0;
     return `<use data-m="${m}" href="#bm-${v}-${m}" fill="${t >= MIN_T ? (flat || LEVELS[levelOf(t)]) : 'transparent'}"/>`;
   }).join('');
   // Sur les petites cartes, les traits sont épaissis pour rester lisibles.
-  return `<g transform="translate(${x + PAD} 0)" stroke-linejoin="round" fill-rule="evenodd">
-    <use href="#bm-${v}-sil" fill="${line}" stroke="${line}" stroke-width="${small ? 5 : 2.2}"/>
+  return `<g transform="translate(${x + PAD} 0)" stroke-linejoin="round">
+    <use href="#bm-${v}-sil" fill="${line}" stroke="${line}" stroke-width="${small ? 5 : 1.9}"/>
     <use href="#bm-${v}-sil" fill="var(--body-hi)"/>
     <g clip-path="url(#bm-${v}-clip)">${layers}
       <use class="bm-nohit" href="#bm-${v}-hair" fill="var(--body-hair)"/><use class="bm-nohit" href="#bm-${v}-fade" fill="var(--body-fade)"/>
       <use class="bm-nohit" href="#bm-${v}-shade" fill="var(--body-shade)"/>
     </g>
-    <use class="bm-nohit" href="#bm-${v}-ink" fill="${line}"${small ? ` stroke="${line}" stroke-width="0.7"` : ''}/>
+    <use class="bm-nohit" href="#bm-${v}-ink" fill="${line}"${small ? ` stroke="${line}" stroke-width="0.7"` : ''}/>${dim ? `<use class="bm-nohit" href="#bm-${v}-sil" fill="url(#bm-dim)"/>` : ''}
   </g>`;
 }
 
@@ -64,12 +65,12 @@ function figure(v, muscles, intensity, x, { small, flat }) {
 //   intensity : { muscleId: 0..1 }
 //   opts.size : hauteur en px (la largeur suit) ; opts.cls : classe CSS
 //   opts.view : 'f' ou 'b' pour une seule silhouette ; opts.crop : [x, y, l, h]
-//   du repère de la silhouette ; opts.flat : couleur unique
+//   du repère de la silhouette ; opts.flat : couleur unique ; opts.dim : haut assombri
 export function bodyMapSVG(intensity = {}, opts = {}) {
   ensureBodySprite();
   const h = opts.size || 200;
   const gap = opts.gap ?? 4;
-  const o = { small: h < 110 && !opts.crop, flat: opts.flat };
+  const o = { small: h < 110 && !opts.crop, flat: opts.flat, dim: opts.dim };
   const single = opts.view;
   const [cx, cy, cw, ch] = opts.crop || [-3, -3, (single ? FIG_W : FIG_W * 2 + gap) + 6, H + 6];
   const a11y = opts.label ? `role="img" aria-label="${opts.label}"` : 'aria-hidden="true"';
@@ -79,18 +80,19 @@ export function bodyMapSVG(intensity = {}, opts = {}) {
   </svg>`;
 }
 
-// Accueil : le même corps, bras tendu devant et poing fermé, en short
+// Accueil : le corps de trois quarts, bras tendu et poing fermé, en short
 export function homeFigureSVG() {
-  const t = TRACE.home; const line = 'var(--fig-line)';
-  return `<svg class="body-map" viewBox="20 -12 160 316" stroke-linejoin="round" fill-rule="evenodd" aria-hidden="true">
+  const t = ART.home; const line = 'var(--fig-line)';
+  return `<svg class="body-map" viewBox="8 34 900 2141" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
     <defs><path id="hf-sil" d="${t.sil}"/><clipPath id="hf-clip"><path d="${t.sil}"/></clipPath>
-      <pattern id="hf-grain" width="51" height="51" patternUnits="userSpaceOnUse"><image href="./assets/grain.png" width="51" height="51"/></pattern></defs>
-    <use href="#hf-sil" fill="${line}" stroke="var(--fig-edge)" stroke-width="2"/>
-    <use href="#hf-sil" fill="${line}" stroke="${line}" stroke-width="1.3"/>
-    <use href="#hf-sil" fill="var(--fig-skin)"/>
+      <radialGradient id="hf-dim"><stop offset="0.25" stop-color="var(--band)" stop-opacity="0.72"/><stop offset="1" stop-color="var(--band)" stop-opacity="0"/></radialGradient>
+      <pattern id="hf-grain" width="225" height="225" patternUnits="userSpaceOnUse"><image href="./assets/grain.png" width="225" height="225"/></pattern></defs>
+    <use href="#hf-sil" fill="none" stroke="var(--fig-edge)" stroke-width="12"/>
+    <use href="#hf-sil" fill="var(--fig-skin)" stroke="${line}" stroke-width="8"/>
     <g clip-path="url(#hf-clip)"><path d="${t.cloth}" fill="var(--fig-cloth)"/><path d="${t.hair}" fill="var(--fig-hair)"/><path d="${t.fade}" fill="var(--fig-fade)"/>
-      <path d="${t.shade}" fill="var(--fig-shade)"/></g>
-    <path d="${t.ink}" fill="${line}"/>
+      <path d="${t.shade}" fill="var(--fig-shade)"/><path d="${t.ink}" fill="${line}"/>
+      <path d="${t.cord}" fill="none" stroke="${line}" stroke-width="13"/><path d="${t.cord}" fill="none" stroke="var(--fig-cloth)" stroke-width="6"/>
+      <ellipse cx="560" cy="640" rx="200" ry="170" fill="url(#hf-dim)"/></g>
     <use href="#hf-sil" fill="url(#hf-grain)"/>
   </svg>`;
 }

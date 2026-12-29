@@ -1,5 +1,5 @@
 // OmniFit 2, service worker (PWA offline)
-const CACHE_NAME = 'omnifit2-v3-3';
+const CACHE_NAME = 'omnifit2-v3-4';
 const ASSETS = [
   './',
   './index.html',
@@ -25,7 +25,7 @@ const ASSETS = [
   './utils/wheel.js',
   './utils/bodyMap.js',
   './utils/body3d.js',
-  './utils/bodyTrace.js',
+  './utils/bodyArt.js',
   './utils/gestures.js',
   './utils/barcode.js',
   './utils/openfoodfacts.js',

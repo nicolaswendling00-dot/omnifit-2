@@ -1,5 +1,4 @@
 // Sculpte le corps 3D et l'écrit dans assets/corps.bin : node outils/corps3d.mjs
-// outils/decalque.mjs en tire ensuite tous les dessins à plat (à relancer après).
 //
 // Une silhouette (torse, bras, fesse, jambe : des profils empilés en hauteur),
 // puis chaque muscle est une plaque découpée dans sa peau déroulée : un méplat
@@ -149,43 +148,14 @@ const FOOT = [cap([28.4, 290, -4], [28.4, 297.4, -7.4], 4.8, 4.8), cap([28.4, 29
 const HAND = [cap([53.2, 152, 5.6], [52.8, 161, 7], 3.2, 3.6), cap([53, 156, 4], [52.6, 164.4, 3.6], 2.6, 2.4), cap([52.8, 156, 8.6], [52.4, 164.4, 10.4], 2.4, 2.4),
   ...[11, 8.3, 5.6, 3.2].flatMap((z, i) => { const l = [15, 17, 16, 12.6][i]; return [cap([52.6, 163.6, z], [51.8, 163.6 + l * 0.5, z + 0.4], 1.75, 1.6), cap([51.8, 163.6 + l * 0.5, z + 0.4], [49.2, 163.6 + l, z + 0.6], 1.6, 1.2)]; }),
   cap([52.4, 154, 9], [50.2, 162, 13.4], 2.3, 2), cap([50.2, 162, 13.4], [48.4, 169.4, 14.4], 1.9, 1.4)];
-// Poing fermé, même repère : paume vers x négatif, pouce vers z positif
-const FIST = [[ell([53.6, 162, 6], [4.6, 7.4, 7.2]), cap([53.2, 152, 5.6], [53.6, 158, 6], 4, 5)],
-  ...[11, 7.7, 4.4, 1.3].map((z, i) => { const y = 168.6 - i * 0.7; return [cap([54.4, 162, z], [51.6, y, z], 2.3, 2.3), cap([51.6, y, z], [47.6, y - 1.2, z], 2.3, 2.1), cap([47.6, y - 1.2, z], [47, y - 6.4, z], 2.1, 1.8)]; }),
-  [cap([52.4, 155, 10.6], [48.6, 161, 14.4], 2.9, 2.6), cap([48.6, 161, 14.4], [45.4, 166, 10.6], 2.5, 2.1)]];
 const blend = (list, p, k) => { let d = 1e9; for (const f of list) d = smin(d, f(p), k); return d; };
-
-// ------------------------------------------------------------------- POSES
-// Au repos, tout est symétrique. À l'accueil, le bras de droite se plie devant,
-// poing fermé, la tête se tourne et le corps porte un short.
-let posed = false;
-const base3 = (y, f) => { const Y = norm(y); const Z = norm(sub(f, mul(Y, dot(f, Y)))); const c = [Y[1] * Z[2] - Y[2] * Z[1], Y[2] * Z[0] - Y[0] * Z[2], Y[0] * Z[1] - Y[1] * Z[0]]; return [c, Y, Z]; };
-const back = (axes, from, to) => (p) => { const v = sub(p, from); return add(to, axes.map((a) => dot(a, v))); };
-const SHOULDER = [40, 62, -1.5]; const REST_ELBOW = [51.2, 107, -0.6]; const ELBOW = [47.6, 95.5, 14]; const WRIST = [87, 100.5, 32];
-const REST_ARM = norm(sub(REST_ELBOW, SHOULDER)); // le bras au repos n'est pas tout à fait vertical
-const lean = base3(REST_ARM, [0, 0, 1]); const unlean = (axes) => [0, 1, 2].map((k) => add(add(mul(axes[0], lean[0][k]), mul(axes[1], lean[1][k])), mul(axes[2], lean[2][k])));
-const REACH = norm(sub(WRIST, ELBOW));
-const UPPER = back(unlean(base3(sub(ELBOW, SHOULDER), add(mul(REACH, 0.4), [0, 0, 0.8]))), SHOULDER, SHOULDER);
-const FORE = back(base3(REACH, [-0.1, -1, 0.1]), ELBOW, REST_ELBOW);
-const HEAD_TURN = 0.22; const HEAD_SIZE = 1.22;
-const CLOTH = 100; // le short n'est pas un muscle
-const cloth = (m) => {
-  if (m[1] < 112 || m[1] > 192) return 1e9;
-  const flare = (2.7 + clamp((m[1] - 122) / 60, 0, 1) ** 1.3 * 4) * (m[1] < 142 ? 1 : 0.35 + 0.65 * clamp((m[0] - 8) / 12, 0, 1)); // peu d'ampleur à l'entrejambe
-  return Math.max(smin(smin(T.base(m) + Math.max(0, m[1] - 150) * 0.8, L.base(m), 8), G.base(m) + Math.max(0, m[1] - 156) * 0.8, 9) - flare, 121 - m[1], m[1] - 182);
-};
-const FOLDS = [[0.8, [[3, 126], [4, 133], [3.2, 142]]], [0.8, [[1, 146], [0.4, 154], [0.8, 162]]], [0.75, [[3, 160], [10, 153], [19, 150]]], [0.7, [[5, 166], [14, 162], [23, 163]]], [0.7, [[31, 142], [28, 152], [21, 157]]], [0.6, [[11, 127], [13, 134], [11, 141]]], [0.6, [[21, 127], [22, 133], [19, 139]]], [0.7, [[35, 174], [29, 169], [24, 170]]]];
-
-// Les doigts repliés : l'encre se pose entre deux doigts voisins
-const fist = (q) => { let d = 1e9; let a = 1e9; let b = 1e9; for (const f of FIST) { const e = blend(f, q, 1.6); d = smin(d, e, 0.7); if (e < a) { b = a; a = e; } else if (e < b) b = e; } return { d, gap: b - a }; };
 
 // Tout ce qui n'est pas muscle : tête, mains, pieds
 const EXTRA = (p, m) => {
-  const h = posed && p[1] < 60 ? (() => { const q = turned(p, [0, 0, -2], HEAD_TURN * clamp((50 - p[1]) / 14, 0, 1)); const k = 1 + (HEAD_SIZE - 1) * clamp((46 - p[1]) / 6, 0, 1); return [Math.abs(q[0]) / k, 42 + (q[1] - 42) / k, q[2] / k]; })() : m;
-  let d = HEADV.base(h);
-  d = smin(d, ell([0, 27.4, 13.6], [1.4, 4.2, 1.9])(h), 3); d = smin(d, ell([13.1, 25, -1.6], [1.7, 4.6, 3])(h), 0.8);
+  let d = HEADV.base(m);
+  d = smin(d, ell([0, 27.4, 13.6], [1.4, 4.2, 1.9])(m), 3); d = smin(d, ell([13.1, 25, -1.6], [1.7, 4.6, 3])(m), 0.8);
   if (m[1] > 280) d = Math.min(d, blend(FOOT, turned(m, [28.4, 0, -4], 0.5), 1.4));
-  if (posed && p[0] > 0) { if (p[0] > 60) d = Math.min(d, fist(FORE(p)).d); } else if (m[0] > 40 && m[1] > 140) d = Math.min(d, blend(HAND, m, 1));
+  if (m[0] > 40 && m[1] > 140) d = Math.min(d, blend(HAND, m, 1));
   return d;
 };
 
@@ -210,10 +180,7 @@ function toPlate(m, phi, y, scale) {
   return { e: inside ? best : -best, ink: ink * 0.9 };
 }
 const JOIN = { torse: 2.2, bras: 2.6, fesse: 4, jambe: 7 };
-// Volumes à l'endroit p : [volume, point ramené dans sa pose de repos, coupe]
-const limbs = (p, m) => (posed && p[0] > 0
-  ? [[T, m], [A, UPPER(p), (q) => q[1] - 112], [A, FORE(p), (q) => 102 - q[1]], [G, m], [L, m]]
-  : [[T, m], [A, m], [G, m], [L, m]]);
+const VOL = [T, A, G, L];
 function skin(V, p, base) {
   const f = V.frame(p); const phi = f.phi / RAD; let lift = 0; let near = null; let edge = 1e9; let ink = 0;
   for (const m of V.plates) {
@@ -228,45 +195,31 @@ function skin(V, p, base) {
 }
 function field(p, full) {
   const m = [Math.abs(p[0]), p[1], p[2]];
-  let d = EXTRA(p, m); let top = d; let who = null; let at3 = m; let next = 1e9;
-  for (const [V, q, trim] of limbs(p, m)) {
-    const b = V.base(q); let s = { d: b };
-    if (b < 5 && b > -4) s = skin(V, q, b);
-    if (trim) s.d = Math.max(s.d, trim(q));
-    if (full && s.d < top) { next = who ? top : 1e9; top = s.d; who = V; at3 = q; } else if (full) next = Math.min(next, s.d);
-    d = smin(d, s.d, trim ? 4.5 : JOIN[V.name]);
+  let d = EXTRA(p, m); let top = d; let who = null; let next = 1e9;
+  for (const V of VOL) {
+    const b = V.base(m); let s = { d: b };
+    if (b < 5 && b > -4) s = skin(V, m, b);
+    if (full && s.d < top) { next = who ? top : 1e9; top = s.d; who = V; } else if (full) next = Math.min(next, s.d);
+    d = smin(d, s.d, JOIN[V.name]);
   }
   d = Math.max(d, p[1] - 303);
-  if (posed) {
-    let c = cloth(m);
-    if (c < 1e9 && m[0] < 41) c = smin(c, Math.max(d - 1.3, 121 - m[1], m[1] - 182), 2); // la peau ne traverse jamais le tissu
-    if (c < d + 0.01) {
-      if (!full) return c;
-      let gap = Math.min(Math.abs(p[1] - 126), Math.abs(p[1] - 179.4)); let ink = gap < 3 ? 0.5 : 0;
-      if (p[2] > 0) for (const [w, f] of FOLDS) for (let i = 0; i < f.length - 1; i++) { const a = [...f[i], 0]; const e = sub([...f[i + 1], 0], a); const v = sub([m[0], m[1], 0], a); const t = clamp(dot(v, e) / dot(e, e), 0, 1); const g = Math.hypot(...sub(v, mul(e, t))); if (g < gap) { gap = g; ink = w * Math.sin(Math.PI * clamp((i + t) / (f.length - 1), 0.03, 0.97)); } }
-      return { d: c, part: CLOTH, gap, line: 9, ink, e: -9, seam: 9 };
-    }
-    d = Math.min(d, c);
-  }
   if (!full) return d;
-  if (!who) { const g = posed && p[0] > 60 ? fist(FORE(p)).gap : 9; return { d, part: 0, gap: g, line: 9, ink: g < 9 ? 0.75 : 0, e: -9 }; }
-  const s = skin(who, at3, who.base(at3)); const n = s.near; let gap = s.edge; let { ink } = s; let line = 9;
+  if (!who) return { d, part: 0, gap: 9, line: 9, ink: 0, e: -9 };
+  const s = skin(who, m, who.base(m)); const n = s.near; let gap = s.edge; let { ink } = s; let line = 9;
   for (const k of who.strokes) {
     const w = s.phi - 360 * Math.round((s.phi - k.mid) / 360); const D = RAD * s.scale; const segs = k.pts.length - 1;
     for (let i = 0; i < segs; i++) {
-      const ax = (k.pts[i][0] - w) * D; const ay = k.pts[i][1] - at3[1]; const ex = (k.pts[i + 1][0] - k.pts[i][0]) * D; const ey = k.pts[i + 1][1] - k.pts[i][1];
+      const ax = (k.pts[i][0] - w) * D; const ay = k.pts[i][1] - m[1]; const ex = (k.pts[i + 1][0] - k.pts[i][0]) * D; const ey = k.pts[i + 1][1] - k.pts[i][1];
       const t = clamp(-(ax * ex + ay * ey) / (ex * ex + ey * ey), 0, 1); const dd = Math.hypot(ax + ex * t, ay + ey * t); const u = (i + t) / segs;
       if (dd < line) { line = dd; if (dd < gap) ink = k.w * Math.sin(Math.PI * clamp(u, 0.02, 0.98)) ** 0.7; }
     }
   }
-  const on = n && n.e > -0.6 ? n.m : null; const part = on ? (on.split && at3[1] > on.split[0] ? on.split[1] : on.part) : 'skin';
+  const on = n && n.e > -0.6 ? n.m : null; const part = on ? (on.split && m[1] > on.split[0] ? on.split[1] : on.part) : 'skin';
   return { d, part: PARTS.indexOf(part), gap: Math.min(gap, line), line, ink, V: who, m: n && n.m, e: n ? n.e : -9, seam: next - top };
 }
 // Distance au bord d'une plaque donnée, pour poser un point dessus
 const edgeOf = (vol, plate_) => (p) => {
-  const m = [Math.abs(p[0]), p[1], p[2]]; let best = null;
-  for (const [V, q, trim] of limbs(p, m)) if (V === vol) { const b = Math.max(V.base(q), trim ? trim(q) : -9); if (!best || b < best.b) best = { b, q }; }
-  const r = vol.frame(best.q); return toPlate(plate_, r.phi / RAD, best.q[1], r.scale).e;
+  const m = [Math.abs(p[0]), p[1], p[2]]; const r = vol.frame(m); return toPlate(plate_, r.phi / RAD, m[1], r.scale).e;
 };
 
 // ---------------------------------------------------------------- MAILLAGE
@@ -275,7 +228,6 @@ const slope = (f, p) => [0, 1, 2].map((a) => { const u = [...p]; const v = [...p
 const settle = (p, times, most) => { let N; for (let s = 0; s < times; s++) { const S = slope(field, p); const l2 = Math.max(0.2, dot(S, S)); N = norm(S); const d = clamp(field(p) / Math.sqrt(l2), -most, most); for (let a = 0; a < 3; a++) p[a] -= N[a] * d; } return N; };
 // Un point brut du maillage → [x, y, z, normale x, y, z, trait, encre, creux, muscle, bord]
 function finish(p, H) {
-  if (posed && Math.abs(p[0]) < H * 0.45 && p[1] > 52 && p[1] < 118) p[0] = 0;
   const axis = p[0] === 0; let N = settle(p, 3, 0.7); if (axis) p[0] = 0;
   let f = field(p, true); let onEdge = false;
   const slide = (g, times, most) => { const q = [...p]; for (let s = 0; s < times; s++) { const S = slope(g, q); const t = sub(S, mul(N, dot(S, N))); const l2 = dot(t, t); if (l2 < 0.05) break; const k = clamp(g(q) / l2, -most, most); for (let a = 0; a < 3; a++) q[a] -= t[a] * k; settle(q, 1, 0.5); } return q; };
@@ -297,11 +249,11 @@ function finish(p, H) {
 const WIDE = 11;
 
 if (!isMainThread && workerData && workerData.sculpt) {
-  parentPort.on('message', ({ id, pose, H, o, n, i0, i1, pts }) => {
-    posed = pose; let out;
+  parentPort.on('message', ({ id, H, o, n, i0, i1, pts }) => {
+    let out;
     if (pts) { out = new Float32Array((pts.length / 3) * WIDE); for (let i = 0; i < pts.length; i += 3) out.set(finish([pts[i], pts[i + 1], pts[i + 2]], H), (i / 3) * WIDE); } else {
       out = new Float32Array((i1 - i0) * (n[1] + 1) * (n[2] + 1)); let c = 0;
-      for (let i = i0; i < i1; i++) for (let j = 0; j <= n[1]; j++) for (let k = 0; k <= n[2]; k++) { const y = o[1] + j * H; out[c++] = pose && o[0] + i * H > 62 && (y < 78 || y > 126) ? 9 : field([o[0] + i * H, y, o[2] + k * H]); }
+      for (let i = i0; i < i1; i++) for (let j = 0; j <= n[1]; j++) for (let k = 0; k <= n[2]; k++) out[c++] = field([o[0] + i * H, o[1] + j * H, o[2] + k * H]);
     }
     parentPort.postMessage({ id, out }, [out.buffer]);
   });
@@ -317,10 +269,10 @@ async function share(jobs) {
   return res;
 }
 
-// Maillage : { v: Float32Array (WIDE nombres par point), tri }. Sans pose, seule la moitié x >= 0.
-export async function sculpt({ H = 1.2, pose = false } = {}) {
-  const o = [pose ? -(Math.round(30 / H) + 0.5) * H : -0.5 * H, pose ? -12 : -1, -24]; const n = [Math.ceil((pose ? 142 : 66) / H), Math.ceil((pose ? 317 : 306) / H), Math.ceil((pose ? 72 : 50) / H)];
-  const grid = await share(Array.from({ length: Math.ceil((n[0] + 1) / 4) }, (_, s) => ({ pose, H, o, n, i0: s * 4, i1: Math.min(n[0] + 1, s * 4 + 4) })));
+// Maillage : { v: Float32Array (WIDE nombres par point), tri }. Seule la moitié x >= 0 est faite.
+export async function sculpt(H = 1.2) {
+  const o = [-0.5 * H, -1, -24]; const n = [Math.ceil(66 / H), Math.ceil(306 / H), Math.ceil(50 / H)];
+  const grid = await share(Array.from({ length: Math.ceil((n[0] + 1) / 4) }, (_, s) => ({ H, o, n, i0: s * 4, i1: Math.min(n[0] + 1, s * 4 + 4) })));
   const layer = (n[1] + 1) * (n[2] + 1); const val = (i, j, k) => grid[i >> 2][(i & 3) * layer + j * (n[2] + 1) + k];
   const key = (i, j, k) => (i * (n[1] + 1) + j) * (n[2] + 1) + k; const cell = new Map(); const pts = [];
   for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {
@@ -334,17 +286,17 @@ export async function sculpt({ H = 1.2, pose = false } = {}) {
       s[0] += (a & 1) + (bit === 1 ? t : 0); s[1] += ((a >> 1) & 1) + (bit === 2 ? t : 0); s[2] += (a >> 2) + (bit === 4 ? t : 0); q++;
     }
     cell.set(key(i, j, k), pts.length / 3);
-    pts.push(i || pose ? o[0] + (i + s[0] / q) * H : 0, o[1] + (j + s[1] / q) * H, o[2] + (k + s[2] / q) * H);
+    pts.push(i ? o[0] + (i + s[0] / q) * H : 0, o[1] + (j + s[1] / q) * H, o[2] + (k + s[2] / q) * H);
   }
   const tri = [];
   const quad = (a, b, c, d, flip) => { if ([a, b, c, d].some((q) => q === undefined)) return; tri.push(...(flip ? [a, b, c, a, c, d] : [a, c, b, a, d, c])); };
   for (let i = 0; i < n[0]; i++) for (let j = 0; j < n[1]; j++) for (let k = 0; k < n[2]; k++) {
     const v = val(i, j, k) < 0; const g = (x, y, z) => cell.get(key(x, y, z));
-    if (i + pose && j && k && v !== (val(i + 1, j, k) < 0)) quad(g(i, j - 1, k - 1), g(i, j, k - 1), g(i, j, k), g(i, j - 1, k), !v);
+    if (i && j && k && v !== (val(i + 1, j, k) < 0)) quad(g(i, j - 1, k - 1), g(i, j, k - 1), g(i, j, k), g(i, j - 1, k), !v);
     if (i && k && v !== (val(i, j + 1, k) < 0)) quad(g(i - 1, j, k - 1), g(i - 1, j, k), g(i, j, k), g(i, j, k - 1), !v);
     if (i && j && v !== (val(i, j, k + 1) < 0)) quad(g(i - 1, j - 1, k), g(i, j - 1, k), g(i, j, k), g(i - 1, j, k), !v);
   }
-  const parts = await share(Array.from({ length: Math.ceil(pts.length / 1500) }, (_, s) => ({ pose, H, pts: new Float64Array(pts.slice(s * 1500, s * 1500 + 1500)) })));
+  const parts = await share(Array.from({ length: Math.ceil(pts.length / 1500) }, (_, s) => ({ H, pts: new Float64Array(pts.slice(s * 1500, s * 1500 + 1500)) })));
   const v = new Float32Array((pts.length / 3) * WIDE); let at = 0; for (const p of parts) { v.set(p, at); at += p.length; }
   // Normales lissées avec les voisines : le passage de la lumière à l'ombre est net, sans dents
   const count = v.length / WIDE; let nor = Array.from({ length: count }, (_, i) => [...v.subarray(i * WIDE + 3, i * WIDE + 6)]);
@@ -356,7 +308,6 @@ export async function sculpt({ H = 1.2, pose = false } = {}) {
   nor.forEach((q, i) => v.set(q, i * WIDE + 3));
   return { v, tri, count };
 }
-export { WIDE, HEAD_TURN, HEAD_SIZE, CLOTH };
 
 if (isMainThread && process.argv[1] && import.meta.url.endsWith('/corps3d.mjs') && process.argv[1].endsWith('corps3d.mjs')) {
   const { v, tri, count } = await sculpt();

@@ -2556,7 +2556,18 @@ export function giantTitle(name) {
     lines = best.l;
   }
   const longest = Math.max(...lines.map((l) => l.length), 3);
-  return `<span class="giant" style="--fit:${(104 / longest).toFixed(2)}">${lines.map((l) => `<span>${esc(l)}</span>`).join('')}</span>`;
+  return `<span class="giant" style="--fit:${(92 / longest).toFixed(2)}">${lines.map((l) => `<span>${esc(l)}</span>`).join('')}</span>`;
+}
+
+// Le titre remplit la largeur, sans jamais toucher les bords
+function fitGiant(root) {
+  const g = root.querySelector('.giant');
+  const fit = () => {
+    const w = Math.max(...[...g.children].map((l) => l.getBoundingClientRect().width));
+    if (w) g.style.setProperty('--fit', ((parseFloat(getComputedStyle(g).fontSize) / w) * 91).toFixed(2));
+  };
+  fit();
+  if (document.fonts && document.fonts.status !== 'loaded') document.fonts.ready.then(() => { if (g.isConnected) fit(); });
 }
 
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
@@ -2601,11 +2612,11 @@ export function render(container) {
     <div class="wk-hero">
       ${usable.length > 1 ? `<div class="slants no-swipe" id="hero-pick">${usable.map((r) => `<button data-r="${r.id}" class="${r === hero ? 'on' : ''}" aria-pressed="${r === hero}"><span>${esc(r.name)}</span></button>`).join('')}</div>` : ''}
       <div class="wk-stage">
-        ${bodyMapSVG(load, { view: bestView(load), crop: [0, isLegDay(load) ? 112 : 26, 134, 138], size: 372, cls: 'wk-fig' })}
+        ${bodyMapSVG(load, { view: bestView(load), crop: [-3, isLegDay(load) ? 104 : 14, 140, 168], size: 366, cls: 'wk-fig', dim: true })}
         <h2>${giantTitle(session ? session.name || 'Séance libre' : hero ? hero.name : 'Séance libre')}</h2>
       </div>
       <p class="say">${hero ? esc(muscleNames(load)) : 'Choisis tes exercices au fil de la séance.'}</p>
-      ${plan ? `<p class="wk-meta">${plural(plan.exercises, 'exercice')}, ${plural(plan.sets, 'série')}</p>` : ''}
+      ${plan ? `<p class="wk-meta">${plural(plan.exercises, 'exercice')}, ${plural(plan.muscles, 'muscle')}, ${plural(plan.sets, 'série')}</p>` : ''}
       ${why ? `<p class="say small">${why}</p>` : ''}
       <button type="button" class="btn btn-go btn-block" id="btn-start">${icons.play} ${session ? 'Reprendre la séance' : 'Démarrer la séance'}</button>
       ${hero ? '' : '<button type="button" class="btn btn-ghost btn-block" id="btn-first-routine">Créer une routine</button>'}
@@ -2630,6 +2641,7 @@ export function render(container) {
     ${Object.keys(pausedExos()).filter((id) => pausedExos()[id] && exerciseLookup(id)).map((id) => `<div class="settings-row wk-row row-tap"><span><span class="row-label">${esc(exerciseLookup(id).name)}</span><span class="row-sub">Mis de côté</span></span><button type="button" class="btn btn-secondary btn-sm" data-back="${id}">Reprendre</button></div>`).join('')}
   </div>`);
   container.appendChild(root);
+  fitGiant(root);
   root.prepend(pageHead({
     title: 'Musculation',
     left: [{ id: 'btn-routines', icon: icons.library, label: 'Routines' }],

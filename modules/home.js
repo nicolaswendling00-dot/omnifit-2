@@ -290,7 +290,7 @@ function sessionCard(today, rerender) {
   const view = bestView(load);
   const b = el(`<button type="button" class="home-session${done ? ' done' : ''}" id="home-session">
     <span class="hs-t"><b>${esc(title)}</b><small>${esc(sub)}</small></span>
-    <span class="hs-fig">${bodyMapSVG(load, { view, crop: [14, isLegDay(load) ? 140 : 46, 106, 62], size: 84 })}${done ? '<i class="stamp">Fait</i>' : ''}</span>${!done && isViewingToday() ? `<span class="hs-play">${icons.play}</span>` : ''}
+    <span class="hs-fig">${bodyMapSVG(load, { view, crop: [5, isLegDay(load) ? 128 : 37, 124, 72], size: 84 })}${done ? '<i class="stamp">Fait</i>' : ''}</span>${!done && isViewingToday() ? `<span class="hs-play">${icons.play}</span>` : ''}
   </button>`);
   b.addEventListener('click', () => {
     if (done) openWorkoutDetail(done);
@@ -336,7 +336,7 @@ export function render(container) {
       <div class="home-fig">${homeFigureSVG()}</div>
       <button type="button" class="home-phase${ask ? ' ask' : ''}" id="home-phase"><b>${phase.t}</b><small>${coach ? `${isViewingToday() ? 'ce matin' : 'ce jour là'}, tendance sur 14 jours` : 'pas encore de tendance'}</small>${ask ? '<i aria-hidden="true">!</i>' : ''}</button>
       <div class="home-band">
-        <button type="button" class="say" id="home-coach">${coach ? coach.say : `Encore <b>${Math.max(1, 5 - coachDays())} jour${5 - coachDays() > 1 ? 's' : ''}</b> de pesée pour lire ta tendance.`}</button>
+        <button type="button" class="say" id="home-coach">${coach ? `${coach.say}${showFrom ? `<span class="say-why">Je compare à ta pesée du ${new Date(first.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}, la première de ces 14 jours.</span>` : ''}` : `Encore <b>${Math.max(1, 5 - coachDays())} jour${5 - coachDays() > 1 ? 's' : ''}</b> de pesée pour lire ta tendance.`}</button>
         <button type="button" class="home-weight" id="home-weight" aria-label="Poids, voir la courbe">
           ${showFrom ? `<span class="num w-from">${fmtNum(first.value)}</span><span class="w-arrow">→</span>` : ''}<b class="num w-now ${coach ? { good: 'up', warn: 'warn', neutral: '' }[coach.tone] : ''}">${fmtNum(now)}</b><small>kg</small>${icons.chevron}
         </button>

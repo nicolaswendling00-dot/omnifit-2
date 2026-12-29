@@ -5,7 +5,7 @@ import { harrisBenedict } from '../utils/math.js';
 import { el, esc, icons, openModal, openSheet, toast, confirmModal, fmtNum, fmtDateFull } from '../utils/ui.js';
 import { backfillNutritionGoals, freezePastGoals } from './nutrition.js';
 
-const VERSION = '3.3';
+const VERSION = '3.4';
 
 // 120 → « 2 min », 105 → « 1 min 45 »
 const fmtRest = (s) => `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60}` : ''}`;

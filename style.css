@@ -94,11 +94,11 @@
   /* Personnage de l'accueil, plus sombre pour laisser lire les chiffres */
   --fig-line: #161514;
   --fig-edge: #4A4846;
-  --fig-skin: #7C7A77;
-  --fig-shade: rgba(20, 18, 17, 0.42);
-  --fig-hair: #4E4C4B;
-  --fig-fade: #5E5C5A;
-  --fig-cloth: #3D3B3C;
+  --fig-skin: #807E7A;
+  --fig-shade: rgba(20, 18, 17, 0.34);
+  --fig-hair: #5F5D5B;
+  --fig-fade: #6D6B68;
+  --fig-cloth: #454341;
   --track: #38383A;
   --nav-bg: #2C2B2A;
   --nav-on: #0F0F0E;
